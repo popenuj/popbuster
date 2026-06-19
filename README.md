@@ -508,12 +508,19 @@ Then cut and catalog the batch:
 scripts/cut-clip-batch popenucks_december_1991_summer_1993
 ```
 
-The batch script defaults to `~/Downloads/<tape_id>.mkv` for the OBS capture and `~/Downloads/<tape_id>.csv` for the Numbers export. It writes each clip to `assets/videos/home_videos/<tape_id>/<id>.mp4`, computes duration from the start/stop times, appends records to `assets/library/videos.yml`, and runs `scripts/validate-library`. Use `--dry-run` to preview the cut commands and YAML without writing files.
+The batch script defaults to a per-tape folder under `~/Desktop/home videos/`:
+
+```text
+~/Desktop/home videos/<tape_id>/<tape_id>.mkv
+~/Desktop/home videos/<tape_id>/<tape_id>.csv
+```
+
+It writes each clip to `assets/videos/home_videos/<tape_id>/<id>.mp4`, computes duration from the start/stop times, appends records to `assets/library/videos.yml`, and runs `scripts/validate-library`. Use `--dry-run` to preview the cut commands and YAML without writing files.
 
 If the files do not use the tape id as their name, pass them explicitly:
 
 ```bash
-scripts/cut-clip-batch popenucks_december_1991_summer_1993 --input ~/Downloads/capture.mkv --csv ~/Downloads/clips.csv
+scripts/cut-clip-batch popenucks_december_1991_summer_1993 --input "~/Desktop/home videos/raw/capture.mkv" --csv "~/Desktop/home videos/raw/clips.csv"
 ```
 
 Suggested clip paths:
@@ -555,8 +562,9 @@ Focus either Popbuster window and use:
 | `I` or `1` | Insert the first available tape |
 | `M` | Open menu |
 | `Up` / `Down` | Move menu selection |
-| `Right` or `Space` | Enter menu item; in settings, change selected setting immediately |
-| `Left` | Back out of menu; in settings, change selected setting immediately |
+| `Right` or `Space` | Enter menu item; play the selected tape/filter; activate `Back` or `Close`; in settings, change selected setting immediately |
+| `Left` | Back out of menu; restart/previous clip during playback; in settings, change selected setting immediately |
+| `Right` | Next clip during playback |
 | `Space` | Play/pause; from `INSERT TAPE`, start shuffled local playback |
 | `E`, `Backspace`, or `Escape` | Eject/back |
 | `Q` | Quit |
@@ -572,3 +580,77 @@ Focus either Popbuster window and use:
 7. Document setup, controls, and future hardware replacement points.
 
 Future milestones can add RFID readers, IR remote mapping, GPIO status LED/microswitch adapters, systemd unit files, Pi display routing, Setup Tape provisioning, package download/cache logic, and a GitHub-backed software update check that runs when the appliance has Wi-Fi available.
+
+## Living Todo
+
+This is the shared working list for Popbuster. Keep it practical and revise it whenever the project vision changes.
+
+### Near-Term Playability
+
+- [ ] Test the current Pi build with real synced home-video clips.
+- [ ] Tune the menu flow after using it on the 4.3-inch display.
+- [ ] Decide whether the main menu order should remain `Tapes`, `Video filters`, `Settings`.
+- [ ] Add clearer now-playing status: clip title, tape/filter title, and position in queue.
+- [ ] Add on-screen pause state or a subtle paused indicator.
+- [ ] Decide whether `Left` should restart/previous or always previous.
+- [ ] Decide whether `Space` from `INSERT TAPE` should shuffle all videos, play the first tape, or open `Tapes`.
+
+### Tape And Filter UX
+
+- [ ] Finalize what physical RFID tapes represent: source VHS tapes, curated filter tapes, special mode tapes, or a mix.
+- [ ] Add curated tape definitions for useful gift-ready collections.
+- [ ] Add a UI path for selecting multiple filters before playback, if single-filter playback feels too limited.
+- [ ] Add better empty states for tapes or filters with no available local videos.
+- [ ] Decide how recapture-needed clips should appear in the app, if at all.
+
+### Playback Planning
+
+- [ ] Add optional commercial insertion between clips when `commercials_enabled` is on.
+- [ ] Decide where commercials live in metadata and whether they can be filtered or tape-specific.
+- [ ] Add support for a PHV bumper before a tape/filter queue without replaying it between every clip.
+- [ ] Decide whether resume applies per clip only, per queue, or both.
+- [ ] Add a clean end-of-queue screen instead of dropping directly to `INSERT TAPE`.
+
+### Capture And Catalog Workflow
+
+- [ ] Keep clipping and cataloging VHS captures into `assets/library/videos.yml`.
+- [ ] Add a helper to create `~/Desktop/home videos/<tape_id>/` with starter CSV/tape metadata.
+- [ ] Decide final conventions for `unknown` vs `miscellaneous` people, places, occasions, and dates.
+- [ ] Add enough curated metadata to make People, Places, Occasion, Year, and Pets filters feel worthwhile.
+- [ ] Decide whether real home-video files remain ignored in Git long term or move to a separate package/storage workflow.
+
+### Raspberry Pi Appliance Setup
+
+- [ ] Set a DHCP reservation for the prototype Pi or otherwise make it easier to find on the network.
+- [ ] Add SSH/deploy troubleshooting notes for stale `.local` names and changing IP addresses.
+- [ ] Add a fast preflight to `scripts/deploy-pi` so SSH failures time out quickly with a helpful message.
+- [ ] Decide whether the Pi should self-update from GitHub on boot or via a manual update command.
+- [ ] Add a `scripts/pi-doctor` command to report display, SSH, kiosk, Python, and Popbuster service status.
+- [ ] Keep Plymouth on the stable spinner unless a custom splash becomes reliable.
+- [ ] Revisit app-owned startup polish: static frame/loop, app-start video, then boot messages.
+
+### Hardware Integration
+
+- [ ] Choose the first RFID/NFC reader and define the adapter interface.
+- [ ] Decide the RFID payload format to write onto tapes.
+- [ ] Map the final button/remote actions to controller commands.
+- [ ] Add GPIO button support behind the existing input interface.
+- [ ] Add microswitch support for tape fully-inserted detection.
+- [ ] Add status LED behavior for booting, idle, loading, playing, error, and update states.
+- [ ] Decide internal audio hardware and how the app should route/control audio on the Pi.
+
+### Update And Package Delivery
+
+- [ ] Define a local cache/package format for future video drops.
+- [ ] Decide where remote packages live and how devices authenticate to download them.
+- [ ] Add unknown-tape handling for recognized update/package tapes.
+- [ ] Add a friendly support/error screen for missing videos or failed downloads.
+- [ ] Decide whether successful downloads should be reported back for simple delivery tracking.
+
+### Gift-Unit Prep
+
+- [ ] Document the fresh-flash setup process for each sister's unit.
+- [ ] Decide per-unit hostnames, usernames, Wi-Fi setup, and credentials handling.
+- [ ] Create a repeatable final SD-card preparation checklist.
+- [ ] Decide which tapes ship with V1 and which are future gifts/updates.
+- [ ] Add a final acceptance checklist: boot, menu, tape playback, filters, audio, shutdown/recovery.

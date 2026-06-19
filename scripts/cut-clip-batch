@@ -27,6 +27,7 @@ import yaml
 DEFAULT_MEDIA_TYPE = "home_video"
 DEFAULT_COLLECTION = "Family Movies"
 DEFAULT_TAGS = ("vhs", "digitized")
+DEFAULT_SOURCE_ROOT = Path.home() / "Desktop" / "home videos"
 DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 ID_PATTERN = re.compile(r"^[a-z0-9_]+$")
 TRUTHY = {"1", "true", "t", "yes", "y"}
@@ -70,8 +71,8 @@ class ClipRow:
 def main() -> int:
     args = parse_args()
     project_root = Path(args.project_root)
-    input_path = args.input or Path.home() / "Downloads" / f"{args.tape_id}.mkv"
-    csv_path = args.csv or Path.home() / "Downloads" / f"{args.tape_id}.csv"
+    input_path = args.input or default_source_path(args.tape_id, "mkv")
+    csv_path = args.csv or default_source_path(args.tape_id, "csv")
     rows = read_rows(project_root, csv_path, args.tape_id)
 
     if not rows:
@@ -114,12 +115,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--input",
         type=Path,
-        help="Full OBS capture file. Defaults to ~/Downloads/<tape_id>.mkv.",
+        help="Full OBS capture file. Defaults to ~/Desktop/home videos/<tape_id>/<tape_id>.mkv.",
     )
     parser.add_argument(
         "--csv",
         type=Path,
-        help="CSV exported from Numbers. Defaults to ~/Downloads/<tape_id>.csv.",
+        help="CSV exported from Numbers. Defaults to ~/Desktop/home videos/<tape_id>/<tape_id>.csv.",
     )
     parser.add_argument(
         "--dry-run",
@@ -134,9 +135,15 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args(sys.argv[2:])
 
 
+def default_source_path(tape_id: str, extension: str) -> Path:
+    return DEFAULT_SOURCE_ROOT / tape_id / f"{tape_id}.{extension}"
+
+
 def read_rows(project_root: Path, csv_path: Path, default_tape_id: str) -> list[ClipRow]:
     rows: list[ClipRow] = []
     csv_path = csv_path.expanduser()
+    if not csv_path.exists():
+        raise SystemExit(f"Batch CSV not found: {csv_path}")
     if looks_like_zip(csv_path):
         raise SystemExit(
             f"{csv_path} looks like a Numbers spreadsheet file, not a CSV. "

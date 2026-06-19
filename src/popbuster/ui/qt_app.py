@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 from PySide6.QtCore import QTimer, Qt, QUrl
-from PySide6.QtGui import QCursor, QFont, QFontDatabase, QKeyEvent, QPixmap
+from PySide6.QtGui import QCursor, QFont, QFontDatabase, QKeyEvent, QKeySequence, QPixmap
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer, QVideoFrame, QVideoSink
 from PySide6.QtWidgets import (
     QApplication,
@@ -32,6 +32,7 @@ RESUME_PATH = STATE_DIR / "resume_positions.json"
 CONFIG_PATH = STATE_DIR / "config.json"
 APP_FONT_FAMILY = "Menlo"
 DSI_SIZE = (800, 480)
+MENU_VISIBLE_ROWS = 8
 
 
 def register_application_fonts() -> None:
@@ -86,7 +87,7 @@ class OutputWindow(KeyWindow):
         self.stack = QStackedWidget()
         self.message = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
         self.message.setWordWrap(True)
-        self.message.setFont(appliance_font(24 if self.appliance_layout else 28))
+        self.message.setFont(appliance_font(20 if self.appliance_layout else 24))
         self.message.setStyleSheet(
             f"background: #000; color: #f7f7f7; padding: {self.message_padding}px;"
         )
@@ -140,7 +141,7 @@ class InternalWindow(KeyWindow):
         self.stack = QStackedWidget()
         self.logo = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
         self.logo.setWordWrap(True)
-        self.logo.setFont(appliance_font(22))
+        self.logo.setFont(appliance_font(18))
         self.logo.setStyleSheet("background: #000; color: #f7f7f7; padding: 20px;")
 
         self.current_image: QPixmap | None = None
@@ -234,11 +235,13 @@ class QtDisplayVideoAdapter:
         self.internal.show_status(message)
 
     def show_main_menu(self, items: tuple[str, ...], selected_index: int) -> None:
-        rows = tuple(
-            f"{'>' if index == selected_index else ' '} {item}"
-            for index, item in enumerate(items)
+        self.show_status(
+            self._selection_text(
+                "Menu",
+                items,
+                selected_index,
+            )
         )
-        self.show_status("\n".join(("Menu", *rows)))
 
     def show_settings(self, config: AppConfig, selected_index: int) -> None:
         commercials = "On" if config.commercials_enabled else "Off"
@@ -246,29 +249,63 @@ class QtDisplayVideoAdapter:
         rows = (
             f"{'>' if selected_index == 0 else ' '} Opening jingle   {opening_jingle}",
             f"{'>' if selected_index == 1 else ' '} Commercials      {commercials}",
+            f"{'>' if selected_index == 2 else ' '} Back",
         )
+        self.show_status("\n".join(("Settings", *rows)))
+
+    def show_tapes(self, items: tuple[str, ...], selected_index: int) -> None:
         self.show_status(
-            "\n".join(
-                (
-                    "Settings",
-                    *rows,
-                )
+            self._selection_text(
+                "Tapes",
+                items,
+                selected_index,
             )
         )
 
     def show_video_filters(self, items: tuple[str, ...], selected_index: int) -> None:
-        rows = tuple(
-            f"{'>' if index == selected_index else ' '} {item}"
-            for index, item in enumerate(items)
+        self.show_status(
+            self._selection_text(
+                "Video filters",
+                items,
+                selected_index,
+            )
         )
-        self.show_status("\n".join(("Video filters", *rows)))
 
     def show_video_filter_values(self, items: tuple[str, ...], selected_index: int) -> None:
-        rows = tuple(
-            f"{'>' if index == selected_index else ' '} {item}"
-            for index, item in enumerate(items)
+        self.show_status(
+            self._selection_text(
+                "Select filter",
+                items,
+                selected_index,
+            )
         )
-        self.show_status("\n".join(("Select filter", *rows)))
+
+    def _selection_text(
+        self,
+        title: str,
+        items: tuple[str, ...],
+        selected_index: int,
+    ) -> str:
+        if not items:
+            return "\n".join((title, "No items found"))
+
+        selected_index = min(max(0, selected_index), len(items) - 1)
+        half_window = MENU_VISIBLE_ROWS // 2
+        start = max(0, selected_index - half_window)
+        end = min(len(items), start + MENU_VISIBLE_ROWS)
+        start = max(0, end - MENU_VISIBLE_ROWS)
+
+        rows = []
+        if start > 0:
+            rows.append("  ...")
+        rows.extend(
+            f"{'>' if index == selected_index else ' '} {item}"
+            for index, item in enumerate(items[start:end], start=start)
+        )
+        if end < len(items):
+            rows.append("  ...")
+
+        return "\n".join((title, *rows))
 
     def load(self, path: Path) -> None:
         source = QUrl.fromLocalFile(str(path))
@@ -390,6 +427,11 @@ class DesktopApp:
 
     def _handle_key(self, event: QKeyEvent) -> None:
         key = event.key()
+        key_name = QKeySequence(key).toString() or str(key)
+        print(
+            f"popbuster: key press {key_name}; state={self.controller.state.name}",
+            flush=True,
+        )
         if key in (Qt.Key.Key_I, Qt.Key.Key_1):
             self.controller.insert_default_tape()
             if self.controller.current_tape is not None:
@@ -403,8 +445,11 @@ class DesktopApp:
         elif key == Qt.Key.Key_Left:
             if self.controller.state == ApplianceState.SETTINGS:
                 self.controller.adjust_selected_setting(-1)
+            elif self.controller.state in {ApplianceState.PLAYING, ApplianceState.PAUSED}:
+                self.controller.skip_previous()
             elif self.controller.state in {
                 ApplianceState.MENU,
+                ApplianceState.TAPES,
                 ApplianceState.VIDEO_FILTERS,
                 ApplianceState.FILTER_VALUES,
             }:
@@ -412,8 +457,11 @@ class DesktopApp:
         elif key == Qt.Key.Key_Right:
             if self.controller.state == ApplianceState.SETTINGS:
                 self.controller.adjust_selected_setting(1)
+            elif self.controller.state in {ApplianceState.PLAYING, ApplianceState.PAUSED}:
+                self.controller.skip_next()
             elif self.controller.state in {
                 ApplianceState.MENU,
+                ApplianceState.TAPES,
                 ApplianceState.VIDEO_FILTERS,
                 ApplianceState.FILTER_VALUES,
             }:
@@ -423,6 +471,7 @@ class DesktopApp:
         elif key == Qt.Key.Key_Space:
             if self.controller.state in {
                 ApplianceState.MENU,
+                ApplianceState.TAPES,
                 ApplianceState.SETTINGS,
                 ApplianceState.VIDEO_FILTERS,
                 ApplianceState.FILTER_VALUES,

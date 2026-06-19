@@ -16,6 +16,7 @@ class ApplianceState(Enum):
     PLAYING = auto()
     PAUSED = auto()
     MENU = auto()
+    TAPES = auto()
     SETTINGS = auto()
     VIDEO_FILTERS = auto()
     FILTER_VALUES = auto()
@@ -33,7 +34,9 @@ BOOT_MESSAGES = (
 SETTINGS_COUNT = 2
 OPENING_JINGLE_SETTING = 0
 COMMERCIALS_SETTING = 1
-MENU_ITEMS = ("Settings", "Video filters")
+MENU_ITEMS = ("Tapes", "Video filters", "Settings")
+BACK_ITEM = "Back"
+CLOSE_ITEM = "Close"
 
 
 class PopbusterController:
@@ -54,8 +57,10 @@ class PopbusterController:
         self.state = ApplianceState.BOOTING
         self.current_tape: Tape | None = None
         self.playback_queue: list[Tape] = []
+        self.playback_history: list[Tape] = []
         self.previous_state = ApplianceState.IDLE
         self.selected_menu_item = 0
+        self.selected_tape = 0
         self.selected_setting = 0
         self.selected_filter_category = 0
         self.selected_filter_value = 0
@@ -73,6 +78,7 @@ class PopbusterController:
         if tape is None:
             self._error("NO TAPES CONFIGURED")
             return
+        print("popbuster: inserting default tape", flush=True)
         self.insert_tape(tape.id)
 
     def insert_tape(self, tape_id: str) -> None:
@@ -84,6 +90,7 @@ class PopbusterController:
             self._error(f"UNKNOWN TAPE: {tape_id}")
             return
 
+        print(f"popbuster: inserting tape {tape_id}", flush=True)
         self._start_queue(queue)
 
     def start_shuffle_playback(self) -> None:
@@ -95,6 +102,7 @@ class PopbusterController:
             self._error("NO LOCAL VIDEOS FOUND")
             return
 
+        print("popbuster: starting shuffled playback", flush=True)
         random.shuffle(tapes)
         self._start_queue(tapes)
 
@@ -128,12 +136,15 @@ class PopbusterController:
         if self.state not in {ApplianceState.IDLE, ApplianceState.PAUSED, ApplianceState.ERROR}:
             return
         self.previous_state = self.state
+        if self.selected_menu_item >= len(MENU_ITEMS):
+            self.selected_menu_item = 0
         self.state = ApplianceState.MENU
-        self.display.show_main_menu(MENU_ITEMS, self.selected_menu_item)
+        self.display.show_main_menu(self._main_menu_rows(), self.selected_menu_item)
 
     def close_menu(self) -> None:
         if self.state not in {
             ApplianceState.MENU,
+            ApplianceState.TAPES,
             ApplianceState.SETTINGS,
             ApplianceState.VIDEO_FILTERS,
             ApplianceState.FILTER_VALUES,
@@ -146,9 +157,9 @@ class PopbusterController:
                 self.selected_filter_category,
             )
             return
-        if self.state in {ApplianceState.SETTINGS, ApplianceState.VIDEO_FILTERS}:
+        if self.state in {ApplianceState.TAPES, ApplianceState.SETTINGS, ApplianceState.VIDEO_FILTERS}:
             self.state = ApplianceState.MENU
-            self.display.show_main_menu(MENU_ITEMS, self.selected_menu_item)
+            self.display.show_main_menu(self._main_menu_rows(), self.selected_menu_item)
             return
         self.state = self.previous_state
         if self.state == ApplianceState.PAUSED and self.current_tape is not None:
@@ -176,13 +187,21 @@ class PopbusterController:
     def move_settings_selection(self, direction: int) -> None:
         if self.state != ApplianceState.SETTINGS:
             return
-        self.selected_setting = (self.selected_setting + direction) % SETTINGS_COUNT
+        self.selected_setting = (self.selected_setting + direction) % (SETTINGS_COUNT + 1)
         self.display.show_settings(self.config, self.selected_setting)
 
     def move_menu_selection(self, direction: int) -> None:
         if self.state == ApplianceState.MENU:
-            self.selected_menu_item = (self.selected_menu_item + direction) % len(MENU_ITEMS)
-            self.display.show_main_menu(MENU_ITEMS, self.selected_menu_item)
+            menu_rows = self._main_menu_rows()
+            self.selected_menu_item = (self.selected_menu_item + direction) % len(menu_rows)
+            self.display.show_main_menu(menu_rows, self.selected_menu_item)
+        elif self.state == ApplianceState.TAPES:
+            tapes = self._tape_menu_rows()
+            if not tapes:
+                self.display.show_tapes(("No playable tapes found",), 0)
+                return
+            self.selected_tape = (self.selected_tape + direction) % len(tapes)
+            self.display.show_tapes(tapes, self.selected_tape)
         elif self.state == ApplianceState.SETTINGS:
             self.move_settings_selection(direction)
         elif self.state == ApplianceState.VIDEO_FILTERS:
@@ -204,9 +223,14 @@ class PopbusterController:
 
     def activate_menu_selection(self) -> None:
         if self.state == ApplianceState.MENU:
+            if self.selected_menu_item >= len(MENU_ITEMS):
+                self.close_menu()
+                return
             if self.selected_menu_item == 0:
-                self.state = ApplianceState.SETTINGS
-                self.display.show_settings(self.config, self.selected_setting)
+                self.state = ApplianceState.TAPES
+                tape_rows = self._tape_menu_rows()
+                self.selected_tape = min(self.selected_tape, max(0, len(tape_rows) - 1))
+                self.display.show_tapes(tape_rows or ("No playable tapes found",), self.selected_tape)
             elif self.selected_menu_item == 1:
                 self.state = ApplianceState.VIDEO_FILTERS
                 filter_categories = self._filter_category_titles()
@@ -218,8 +242,23 @@ class PopbusterController:
                     filter_categories or ("No filters found",),
                     self.selected_filter_category,
                 )
+            elif self.selected_menu_item == 2:
+                self.state = ApplianceState.SETTINGS
+                self.display.show_settings(self.config, self.selected_setting)
+        elif self.state == ApplianceState.TAPES:
+            queue = self._queue_for_selected_tape()
+            if self.selected_tape >= len(self.catalog.tape_menu_items()):
+                self.close_menu()
+                return
+            if not queue:
+                self._error("NO VIDEOS FOUND")
+                return
+            self._start_queue(queue)
         elif self.state == ApplianceState.VIDEO_FILTERS:
             categories = self.catalog.filter_categories()
+            if self.selected_filter_category >= len(categories):
+                self.close_menu()
+                return
             if not categories:
                 self.display.show_video_filters(("No filters found",), 0)
                 return
@@ -234,12 +273,19 @@ class PopbusterController:
                 self.selected_filter_value,
             )
         elif self.state == ApplianceState.FILTER_VALUES:
+            values = self._selected_filter_values()
+            if self.selected_filter_value >= len(values) - 1:
+                self.close_menu()
+                return
             queue = self._queue_for_selected_filter_value()
             if not queue:
                 self._error("NO VIDEOS FOUND")
                 return
             self._start_queue(queue)
         elif self.state == ApplianceState.SETTINGS:
+            if self.selected_setting >= SETTINGS_COUNT:
+                self.close_menu()
+                return
             self.adjust_selected_setting(1)
 
     def adjust_selected_setting(self, direction: int) -> None:
@@ -255,6 +301,7 @@ class PopbusterController:
     def eject(self) -> None:
         if self.state in {
             ApplianceState.MENU,
+            ApplianceState.TAPES,
             ApplianceState.SETTINGS,
             ApplianceState.VIDEO_FILTERS,
             ApplianceState.FILTER_VALUES,
@@ -266,12 +313,14 @@ class PopbusterController:
         self.video.stop()
         self.current_tape = None
         self.playback_queue = []
+        self.playback_history = []
         self.state = ApplianceState.IDLE
         self.display.show_idle()
 
     def playback_finished(self) -> None:
         if self.current_tape is not None:
             self.resume_store.clear(self.current_tape.id)
+            self.playback_history.append(self.current_tape)
         if self.playback_queue:
             self.current_tape = self.playback_queue.pop(0)
             self.video.load(self.current_tape.video_path)
@@ -285,26 +334,89 @@ class PopbusterController:
         self.state = ApplianceState.IDLE
         self.display.show_idle()
 
+    def skip_next(self) -> None:
+        if self.state not in {ApplianceState.PLAYING, ApplianceState.PAUSED}:
+            return
+        if self.current_tape is not None:
+            self.resume_store.clear(self.current_tape.id)
+            self.playback_history.append(self.current_tape)
+        if not self.playback_queue:
+            self.video.stop()
+            self.current_tape = None
+            self.playback_history = []
+            self.state = ApplianceState.IDLE
+            self.display.show_idle()
+            return
+        self.current_tape = self.playback_queue.pop(0)
+        self.video.load(self.current_tape.video_path)
+        self.video.play()
+        self.state = ApplianceState.PLAYING
+        self.display.show_playing(self.current_tape, resumed=False)
+
+    def skip_previous(self) -> None:
+        if (
+            self.state not in {ApplianceState.PLAYING, ApplianceState.PAUSED}
+            or self.current_tape is None
+        ):
+            return
+        if self.video.position_ms() > 3000 or not self.playback_history:
+            self.video.seek_ms(0)
+            if self.state == ApplianceState.PLAYING:
+                self.video.play()
+            self.display.show_playing(self.current_tape, resumed=False)
+            return
+        self.playback_queue.insert(0, self.current_tape)
+        self.current_tape = self.playback_history.pop()
+        self.video.load(self.current_tape.video_path)
+        self.video.play()
+        self.state = ApplianceState.PLAYING
+        self.display.show_playing(self.current_tape, resumed=False)
+
     def _error(self, message: str) -> None:
         self.state = ApplianceState.ERROR
         self.display.show_error(message)
 
     def _filter_category_titles(self) -> tuple[str, ...]:
-        return tuple(category.title for category in self.catalog.filter_categories())
+        return tuple(category.title for category in self.catalog.filter_categories()) + (BACK_ITEM,)
+
+    def _main_menu_rows(self) -> tuple[str, ...]:
+        return (*MENU_ITEMS, CLOSE_ITEM)
+
+    def _tape_menu_rows(self) -> tuple[str, ...]:
+        return tuple(
+            item.title
+            for item in self.catalog.tape_menu_items()
+        ) + (BACK_ITEM,)
+
+    def _queue_for_selected_tape(self) -> list[Tape]:
+        items = self.catalog.tape_menu_items()
+        if not items:
+            return []
+        self.selected_tape = min(self.selected_tape, len(items))
+        if self.selected_tape >= len(items):
+            return []
+        item = items[self.selected_tape]
+        return self.catalog.queue_for_tape(item.id)
 
     def _selected_filter_values(self) -> tuple[str, ...]:
         categories = self.catalog.filter_categories()
         if not categories:
-            return ()
+            return (BACK_ITEM,)
+        if self.selected_filter_category >= len(categories):
+            return (BACK_ITEM,)
         category = categories[self.selected_filter_category]
-        return tuple(f"{value.title} ({value.count})" for value in category.values)
+        return tuple(f"{value.title} ({value.count})" for value in category.values) + (BACK_ITEM,)
 
     def _queue_for_selected_filter_value(self) -> list[Tape]:
         categories = self.catalog.filter_categories()
         if not categories:
             return []
+        if self.selected_filter_category >= len(categories):
+            return []
         category = categories[self.selected_filter_category]
         if not category.values:
+            return []
+        if self.selected_filter_value >= len(category.values):
             return []
         value = category.values[self.selected_filter_value]
         return self.catalog.filter_videos({category.id: (value.id,)})
@@ -312,5 +424,11 @@ class PopbusterController:
     def _start_queue(self, queue: list[Tape]) -> None:
         self.current_tape = queue[0]
         self.playback_queue = queue[1:]
+        self.playback_history = []
         self.state = ApplianceState.BUMPER
+        print(
+            "popbuster: queued "
+            f"{len(queue)} video(s); first={self.current_tape.id}",
+            flush=True,
+        )
         self.display.show_bumper()

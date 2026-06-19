@@ -57,6 +57,13 @@ class FilterCategory:
     values: tuple[FilterValue, ...]
 
 
+@dataclass(frozen=True)
+class TapeMenuItem:
+    id: str
+    title: str
+    count: int
+
+
 class TapeCatalog:
     def __init__(
         self,
@@ -120,6 +127,20 @@ class TapeCatalog:
     def available(self) -> list[Tape]:
         return [tape for tape in self._tapes.values() if tape.video_path.exists()]
 
+    def tape_menu_items(self) -> tuple[TapeMenuItem, ...]:
+        items: list[TapeMenuItem] = []
+        for tape_definition in self._tape_definitions.values():
+            queue = self.queue_for_tape(tape_definition.id)
+            if queue:
+                items.append(
+                    TapeMenuItem(
+                        id=tape_definition.id,
+                        title=tape_definition.title,
+                        count=len(queue),
+                    )
+                )
+        return tuple(items)
+
     def filter_videos(self, filters: dict[str, tuple[Any, ...]]) -> list[Tape]:
         filters = _normalize_filters(filters)
         return [
@@ -141,9 +162,12 @@ class TapeCatalog:
                     title=self._display_title(field_name, value),
                     count=count,
                 )
-                for value, count in sorted(counts.items(), key=lambda item: str(item[0]))
+                for value, count in sorted(
+                    counts.items(),
+                    key=lambda item: (-item[1], self._display_title(field_name, item[0])),
+                )
             )
-            if values:
+            if len(values) > 1:
                 categories.append(FilterCategory(id=field_name, title=title, values=values))
         return tuple(categories)
 

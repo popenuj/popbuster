@@ -1247,3 +1247,49 @@ videos:
     duration: 00:03:41
     file: videos/home_videos/popenucks_december_1991_summer_1993/4th_of_july_1993.mp4
     recapture: false
+
+  - id: cats_playing
+    tape_id: rinaldi_popenuck_1998
+    title: "Cats Playing"
+    media_type: home_video
+    collection: "Family Movies"
+    year: 1998
+    people:
+      - mom
+      - gillian
+    pets:
+      - laa_laa
+      - po
+      - pearly
+    locations:
+      - lake_oswego_house
+    occasions:
+      - miscellaneous
+    tags:
+      - vhs
+      - digitized
+    duration: 00:08:02
+    file: videos/home_videos/rinaldi_popenuck_1998/cats_playing.mp4
+    recapture: false
+
+  - id: barbie_video
+    tape_id: rinaldi_popenuck_1998
+    title: "The Ultimate Barbie Cinematic Experience"
+    media_type: home_video
+    collection: "Family Movies"
+    year: 1998
+    people:
+      - john
+      - betty
+      - caroline
+      - mother
+    locations:
+      - lake_oswego_house
+    occasions:
+      - miscellaneous
+    tags:
+      - vhs
+      - digitized
+    duration: 00:03:51
+    file: videos/home_videos/rinaldi_popenuck_1998/barbie_video.mp4
+    recapture: false

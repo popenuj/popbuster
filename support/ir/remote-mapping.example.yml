@@ -1,0 +1,18 @@
+# Fill these values after learning the actual remote with the IR receiver.
+# Keep the mapping in logical appliance terms; the app does not care whether
+# the signal came from an IR remote, a GPIO button, or a keyboard.
+remote:
+  protocol: unknown
+  code_format: hex
+  buttons:
+    up: null
+    down: null
+    left: null
+    right: null
+    primary: null
+
+# A sustained press on the five-button remote's center/primary button will
+# eventually map to ejection. It is intentionally separate from the normal
+# button code because most remotes repeat the same code while held.
+behavior:
+  primary_hold_ms: 1200

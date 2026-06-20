@@ -164,13 +164,8 @@ def validate_tape_records(raw_tapes: list[dict[str, Any]], errors: list[str]) ->
         if tape_id is not None:
             validate_id("tape", str(tape_id), errors)
 
-        recapture = tape.get("recapture")
-        if recapture is not None and not isinstance(recapture, bool):
-            errors.append(f"{label}: recapture must be true or false")
-
         filters = tape.get("filters")
-        source_type = str(tape.get("source_type", "curated"))
-        if filters is None and source_type == "physical_vhs":
+        if filters is None:
             continue
         if not isinstance(filters, dict) or not filters:
             errors.append(f"{label}: filters must be a non-empty mapping")
@@ -192,7 +187,7 @@ def validate_tape_resolution(
         tape_id = str(tape.get("id", ""))
         if not tape_id:
             continue
-        if tape.get("filters") is None and str(tape.get("source_type", "curated")) == "physical_vhs":
+        if tape.get("filters") is None:
             continue
         if not catalog.queue_for_tape(tape_id):
             errors.append(f"{tape_id}: tape filter resolves to zero available videos")

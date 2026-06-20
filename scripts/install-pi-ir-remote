@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+PROJECT_ROOT="${POPBUSTER_PROJECT_ROOT:-${HOME}/popbuster}"
+KEYMAP_SOURCE="${PROJECT_ROOT}/support/ir/popbuster-nec.keymap"
+KEYMAP_TARGET="/etc/rc_keymaps/popbuster-nec"
+APPLY_SCRIPT="/usr/local/lib/popbuster/apply-ir-remote-keymap"
+SERVICE_TARGET="/etc/systemd/system/popbuster-ir-remote.service"
+
+if [[ ! -f "${KEYMAP_SOURCE}" ]]; then
+  echo "Missing Popbuster NEC keymap: ${KEYMAP_SOURCE}" >&2
+  exit 1
+fi
+
+if ! command -v ir-keytable >/dev/null 2>&1; then
+  echo "ir-keytable is required. Install it with: sudo apt install ir-keytable" >&2
+  exit 1
+fi
+
+sudo install -D -m 0644 "${KEYMAP_SOURCE}" "${KEYMAP_TARGET}"
+sudo install -d -m 0755 /usr/local/lib/popbuster
+sudo tee "${APPLY_SCRIPT}" >/dev/null <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+
+for rc_device in /sys/class/rc/rc*; do
+  receiver="${rc_device##*/}"
+  /usr/bin/ir-keytable -s "${receiver}" 2>&1 | grep -q "Driver: gpio_ir_recv" || continue
+
+  /usr/bin/ir-keytable -s "${receiver}" -p nec
+  /usr/bin/ir-keytable -s "${receiver}" -c
+  exec /usr/bin/ir-keytable -s "${receiver}" -w /etc/rc_keymaps/popbuster-nec
+done
+
+echo "Popbuster GPIO IR receiver was not found." >&2
+exit 1
+EOF
+sudo chmod 0755 "${APPLY_SCRIPT}"
+
+sudo tee "${SERVICE_TARGET}" >/dev/null <<EOF
+[Unit]
+Description=Install Popbuster IR remote keymap
+Wants=systemd-udev-settle.service
+After=systemd-udev-settle.service
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=${APPLY_SCRIPT}
+RemainAfterExit=yes
+
+[Install]
+WantedBy=graphical.target
+EOF
+
+sudo systemctl daemon-reload
+sudo systemctl enable popbuster-ir-remote.service
+sudo systemctl restart popbuster-ir-remote.service
+
+echo "Installed Popbuster NEC remote mapping."
+echo "Use the directional pad and Enter in Popbuster; hold Enter to eject."

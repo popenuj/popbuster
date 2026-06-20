@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+CMDLINE_PATH="/boot/firmware/cmdline.txt"
+BACKUP_PATH="/boot/firmware/cmdline.txt.before-popbuster-console-hide"
+
+if [[ -f "${BACKUP_PATH}" ]]; then
+  sudo cp "${BACKUP_PATH}" "${CMDLINE_PATH}"
+else
+  current="$(sudo cat "${CMDLINE_PATH}")"
+  updated="$(
+    printf '%s\n' "${current}" \
+      | tr ' ' '\n' \
+      | grep -Ev '^(vt\.global_cursor_default|loglevel)=' \
+      | xargs
+  )"
+  printf '%s\n' "${updated}" | sudo tee "${CMDLINE_PATH}" >/dev/null
+fi
+
+cat <<EOF
+Restored Raspberry Pi boot console options.
+
+Reboot to test it:
+  sudo reboot
+EOF

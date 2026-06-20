@@ -1,0 +1,6 @@
+# table popbuster-nec, type: NEC
+0x18 KEY_UP
+0x52 KEY_DOWN
+0x08 KEY_LEFT
+0x5a KEY_RIGHT
+0x1c KEY_ENTER

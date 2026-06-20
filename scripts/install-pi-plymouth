@@ -3,11 +3,14 @@ set -euo pipefail
 
 PROJECT_ROOT="${POPBUSTER_PROJECT_ROOT:-${HOME}/popbuster}"
 SEQUENCE="${POPBUSTER_SPLASH_SEQUENCE:-ken_tv_unboxing}"
+MODE="${POPBUSTER_SPLASH_MODE:-static}"
+ACTIVE_TICKS_PER_FRAME="${POPBUSTER_SPLASH_ACTIVE_TICKS:-20}"
+STATIC_TICKS_PER_FRAME="${POPBUSTER_SPLASH_STATIC_TICKS:-3}"
 THEME_NAME="popbuster"
 THEME_SOURCE="${PROJECT_ROOT}/support/plymouth/${THEME_NAME}"
 SEQUENCE_SOURCE="${THEME_SOURCE}/images/${SEQUENCE}"
 STATIC_SOURCE="${THEME_SOURCE}/images/static"
-THEME_TARGET="/usr/share/plymouth/themes/${THEME_NAME}"
+THEME_TARGET="${POPBUSTER_PLYMOUTH_THEME_TARGET:-/usr/share/plymouth/themes/${THEME_NAME}}"
 
 if [[ ! -d "${THEME_SOURCE}" ]]; then
   echo "Missing Plymouth theme source: ${THEME_SOURCE}" >&2
@@ -28,6 +31,12 @@ if [[ ! -d "${STATIC_SOURCE}" ]]; then
   exit 1
 fi
 
+if [[ "${MODE}" != "static" && "${MODE}" != "animated" ]]; then
+  echo "Unsupported POPBUSTER_SPLASH_MODE: ${MODE}" >&2
+  echo "Use 'static' or 'animated'." >&2
+  exit 1
+fi
+
 if ! command -v plymouth-set-default-theme >/dev/null 2>&1; then
   echo "plymouth-set-default-theme was not found." >&2
   echo "Install Plymouth first, for example: sudo apt install plymouth plymouth-themes" >&2
@@ -41,7 +50,6 @@ mkdir -p "${tmp_dir}/${THEME_NAME}/images/active"
 mkdir -p "${tmp_dir}/${THEME_NAME}/images/static"
 
 cp "${THEME_SOURCE}/popbuster.plymouth" "${tmp_dir}/${THEME_NAME}/"
-cp "${THEME_SOURCE}/popbuster.script" "${tmp_dir}/${THEME_NAME}/"
 cp "${SEQUENCE_SOURCE}"/frame_*.png "${tmp_dir}/${THEME_NAME}/images/active/"
 cp "${STATIC_SOURCE}"/frame_*.png "${tmp_dir}/${THEME_NAME}/images/static/"
 
@@ -53,16 +61,172 @@ for index in $(seq 1 11); do
   fi
 done
 
+python3 - \
+  "${MODE}" \
+  "${ACTIVE_TICKS_PER_FRAME}" \
+  "${STATIC_TICKS_PER_FRAME}" \
+  "${tmp_dir}/${THEME_NAME}" \
+  > "${tmp_dir}/${THEME_NAME}/popbuster.script" <<'PY'
+from __future__ import annotations
+
+from pathlib import Path
+import sys
+
+mode = sys.argv[1]
+active_ticks_per_frame = int(sys.argv[2])
+static_ticks_per_frame = int(sys.argv[3])
+theme_dir = Path(sys.argv[4])
+
+active_frames = sorted((theme_dir / "images" / "active").glob("frame_*.png"))
+static_frames = sorted((theme_dir / "images" / "static").glob("frame_*.png"))
+
+if not active_frames:
+    raise SystemExit("No active splash frames found")
+if not static_frames:
+    raise SystemExit("No static splash frames found")
+
+
+def rel(path: Path) -> str:
+    return path.relative_to(theme_dir).as_posix()
+
+
+def emit_header() -> list[str]:
+    return [
+        "Window.SetBackgroundTopColor(0, 0, 0);",
+        "Window.SetBackgroundBottomColor(0, 0, 0);",
+        "",
+        "frame_width = 800;",
+        "frame_height = 480;",
+        "",
+    ]
+
+
+def emit_center_function() -> list[str]:
+    return [
+        "fun center_sprite() {",
+        "  splash_sprite.SetX((Window.GetWidth() - frame_width) / 2);",
+        "  splash_sprite.SetY((Window.GetHeight() - frame_height) / 2);",
+        "}",
+        "",
+    ]
+
+
+def emit_static_script() -> str:
+    lines = emit_header()
+    lines.extend(
+        [
+            f'splash_image = Image("{rel(active_frames[0])}");',
+            "splash_sprite = Sprite(splash_image);",
+            "center_sprite();",
+            "splash_sprite.SetZ(100);",
+        ]
+    )
+    lines[6:6] = emit_center_function()
+    return "\n".join(lines) + "\n"
+
+
+def emit_frame_loads(prefix: str, frames: list[Path]) -> list[str]:
+    return [
+        f'{prefix}_{index} = Image("{rel(frame)}");'
+        for index, frame in enumerate(frames)
+    ]
+
+
+def emit_setter(name: str, prefix: str, frames: list[Path]) -> list[str]:
+    lines = [f"fun {name}(index) {{"]
+    for index, _frame in enumerate(frames):
+        lines.append(f"  if (index == {index}) {{")
+        lines.append(f"    splash_sprite.SetImage({prefix}_{index});")
+        lines.append("  }")
+    lines.append("}")
+    lines.append("")
+    return lines
+
+
+def emit_animated_script() -> str:
+    lines = emit_header()
+    lines.extend(emit_frame_loads("active_frame", active_frames))
+    lines.append("")
+    lines.extend(emit_frame_loads("static_frame", static_frames))
+    lines.append("")
+    lines.extend(emit_center_function())
+    lines.extend(emit_setter("set_active_frame", "active_frame", active_frames))
+    lines.extend(emit_setter("set_static_frame", "static_frame", static_frames))
+    lines.extend(
+        [
+            "splash_sprite = Sprite(active_frame_0);",
+            "center_sprite();",
+            "splash_sprite.SetZ(100);",
+            "",
+            "frame_tick = 0;",
+            "active_index = 0;",
+            "static_index = 0;",
+            "active_done = 0;",
+            f"active_count = {len(active_frames)};",
+            f"static_count = {len(static_frames)};",
+            f"active_ticks_per_frame = {active_ticks_per_frame};",
+            f"static_ticks_per_frame = {static_ticks_per_frame};",
+            "",
+            "fun refresh_callback() {",
+            "  frame_tick++;",
+            "",
+            "  if (active_done == 0) {",
+            "    if (frame_tick >= active_ticks_per_frame) {",
+            "      frame_tick = 0;",
+            "      active_index++;",
+            "",
+            "      if (active_index >= active_count) {",
+            "        active_done = 1;",
+            "        active_index = active_count - 1;",
+            "        static_index = 0;",
+            "        set_static_frame(static_index);",
+            "      }",
+            "",
+            "      if (active_done == 0) {",
+            "        set_active_frame(active_index);",
+            "      }",
+            "    }",
+            "  }",
+            "",
+            "  if (active_done == 1) {",
+            "    if (frame_tick >= static_ticks_per_frame) {",
+            "      frame_tick = 0;",
+            "      static_index++;",
+            "      if (static_index >= static_count) {",
+            "        static_index = 0;",
+            "      }",
+            "      set_static_frame(static_index);",
+            "    }",
+            "  }",
+            "",
+            "  center_sprite();",
+            "}",
+            "",
+            "Plymouth.SetRefreshFunction(refresh_callback);",
+        ]
+    )
+    return "\n".join(lines) + "\n"
+
+
+if mode == "static":
+    sys.stdout.write(emit_static_script())
+else:
+    sys.stdout.write(emit_animated_script())
+PY
+
 sudo rm -rf "${THEME_TARGET}"
 sudo mkdir -p "$(dirname "${THEME_TARGET}")"
 sudo cp -R "${tmp_dir}/${THEME_NAME}" "${THEME_TARGET}"
 sudo plymouth-set-default-theme -R "${THEME_NAME}"
 
 cat <<EOF
-Installed Plymouth theme '${THEME_NAME}' using sequence '${SEQUENCE}'.
+Installed Plymouth theme '${THEME_NAME}' using sequence '${SEQUENCE}' in '${MODE}' mode.
 
 Reboot to test it:
   sudo reboot
+
+To test animated mode:
+  POPBUSTER_SPLASH_MODE=animated scripts/install-pi-plymouth
 
 To install the other bundled sequence:
   POPBUSTER_SPLASH_SEQUENCE=antenna_fixing scripts/install-pi-plymouth

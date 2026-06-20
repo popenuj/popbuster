@@ -39,7 +39,6 @@ class Tape:
 class TapeDefinition:
     id: str
     title: str
-    source_type: str
     filters: dict[str, tuple[Any, ...]]
 
 
@@ -95,7 +94,6 @@ class TapeCatalog:
             TapeDefinition(
                 id=str(raw_tape["id"]),
                 title=str(raw_tape["title"]),
-                source_type=str(raw_tape.get("source_type", "curated")),
                 filters=_normalize_filters(raw_tape.get("filters", {})),
             )
             for raw_tape in raw_tapes

@@ -5,6 +5,7 @@ from enum import Enum, auto
 
 from popbuster.catalog import Tape, TapeCatalog
 from popbuster.config import AppConfig, ConfigStore
+from popbuster.input import InputAction
 from popbuster.ports import DisplayPort, VideoPort
 from popbuster.resume import ResumeStore
 
@@ -34,7 +35,7 @@ BOOT_MESSAGES = (
 SETTINGS_COUNT = 2
 OPENING_JINGLE_SETTING = 0
 COMMERCIALS_SETTING = 1
-MENU_ITEMS = ("Tapes", "Video filters", "Settings")
+MENU_ITEMS = ("Tapes", "Video filters", "Shuffle all videos", "Settings")
 BACK_ITEM = "Back"
 CLOSE_ITEM = "Close"
 
@@ -94,7 +95,7 @@ class PopbusterController:
         self._start_queue(queue)
 
     def start_shuffle_playback(self) -> None:
-        if self.state not in {ApplianceState.IDLE, ApplianceState.ERROR}:
+        if self.state not in {ApplianceState.IDLE, ApplianceState.ERROR, ApplianceState.MENU}:
             return
 
         tapes = self.catalog.available()
@@ -131,6 +132,61 @@ class PopbusterController:
             self.video.play()
             self.state = ApplianceState.PLAYING
             self.display.show_playing(self.current_tape, resumed=True)
+
+    def handle_input(self, action: InputAction) -> None:
+        """Apply an appliance control without knowing which hardware produced it."""
+        if action == InputAction.UP:
+            self.move_menu_selection(-1)
+        elif action == InputAction.DOWN:
+            self.move_menu_selection(1)
+        elif action == InputAction.LEFT:
+            self._handle_left()
+        elif action == InputAction.RIGHT:
+            self._handle_right()
+        elif action == InputAction.PRIMARY:
+            self._handle_primary()
+        elif action == InputAction.PRIMARY_HOLD:
+            self.eject()
+
+    def _handle_left(self) -> None:
+        if self.state == ApplianceState.SETTINGS:
+            self.adjust_selected_setting(-1)
+        elif self.state in {ApplianceState.PLAYING, ApplianceState.PAUSED}:
+            self.skip_previous()
+        elif self.state in {
+            ApplianceState.MENU,
+            ApplianceState.TAPES,
+            ApplianceState.VIDEO_FILTERS,
+            ApplianceState.FILTER_VALUES,
+        }:
+            self.close_menu()
+
+    def _handle_right(self) -> None:
+        if self.state == ApplianceState.SETTINGS:
+            self.adjust_selected_setting(1)
+        elif self.state in {ApplianceState.PLAYING, ApplianceState.PAUSED}:
+            self.skip_next()
+        elif self.state in {
+            ApplianceState.MENU,
+            ApplianceState.TAPES,
+            ApplianceState.VIDEO_FILTERS,
+            ApplianceState.FILTER_VALUES,
+        }:
+            self.activate_menu_selection()
+
+    def _handle_primary(self) -> None:
+        if self.state in {ApplianceState.IDLE, ApplianceState.ERROR}:
+            self.open_menu()
+        elif self.state in {
+            ApplianceState.MENU,
+            ApplianceState.TAPES,
+            ApplianceState.SETTINGS,
+            ApplianceState.VIDEO_FILTERS,
+            ApplianceState.FILTER_VALUES,
+        }:
+            self.activate_menu_selection()
+        else:
+            self.toggle_play_pause()
 
     def open_menu(self) -> None:
         if self.state not in {ApplianceState.IDLE, ApplianceState.PAUSED, ApplianceState.ERROR}:
@@ -243,6 +299,8 @@ class PopbusterController:
                     self.selected_filter_category,
                 )
             elif self.selected_menu_item == 2:
+                self.start_shuffle_playback()
+            elif self.selected_menu_item == 3:
                 self.state = ApplianceState.SETTINGS
                 self.display.show_settings(self.config, self.selected_setting)
         elif self.state == ApplianceState.TAPES:

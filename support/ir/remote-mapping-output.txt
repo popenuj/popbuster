@@ -1,0 +1,123 @@
+Remote button 1:
+456.736007: lirc protocol(nec): scancode = 0x45
+456.736013: event type EV_MSC(0x04): scancode = 0x45
+456.736013: event type EV_SYN(0x00).
+456.788008: lirc protocol(nec): scancode = 0x45 repeat
+456.788012: event type EV_MSC(0x04): scancode = 0x45
+456.788012: event type EV_SYN(0x00).
+
+Remote button 2:
+577.984008: lirc protocol(nec): scancode = 0x46
+577.984014: event type EV_MSC(0x04): scancode = 0x46
+577.984014: event type EV_SYN(0x00).
+578.036008: lirc protocol(nec): scancode = 0x46 repeat
+578.036012: event type EV_MSC(0x04): scancode = 0x46
+578.036012: event type EV_SYN(0x00).
+
+Remote button 3:
+592.488007: lirc protocol(nec): scancode = 0x47
+592.488013: event type EV_MSC(0x04): scancode = 0x47
+592.488013: event type EV_SYN(0x00).
+592.540006: lirc protocol(nec): scancode = 0x47 repeat
+592.540010: event type EV_MSC(0x04): scancode = 0x47
+592.540010: event type EV_SYN(0x00).
+
+Remote button 4:
+606.528006: lirc protocol(nec): scancode = 0x44
+606.528013: event type EV_MSC(0x04): scancode = 0x44
+606.528013: event type EV_SYN(0x00).
+606.576006: lirc protocol(nec): scancode = 0x44 repeat
+606.576011: event type EV_MSC(0x04): scancode = 0x44
+606.576011: event type EV_SYN(0x00).
+
+Remote button 5:
+615.348007: lirc protocol(nec): scancode = 0x40
+615.348015: event type EV_MSC(0x04): scancode = 0x40
+615.348015: event type EV_SYN(0x00).
+615.400008: lirc protocol(nec): scancode = 0x40 repeat
+615.400012: event type EV_MSC(0x04): scancode = 0x40
+615.400012: event type EV_SYN(0x00).
+
+Remote button 6:
+636.728006: lirc protocol(nec): scancode = 0x43
+636.728012: event type EV_MSC(0x04): scancode = 0x43
+636.728012: event type EV_SYN(0x00).
+636.780005: lirc protocol(nec): scancode = 0x43 repeat
+636.780010: event type EV_MSC(0x04): scancode = 0x43
+636.780010: event type EV_SYN(0x00).
+
+Remote button 7:
+654.956007: lirc protocol(nec): scancode = 0x7
+654.956014: event type EV_MSC(0x04): scancode = 0x07
+654.956014: event type EV_SYN(0x00).
+655.008006: lirc protocol(nec): scancode = 0x7 repeat
+655.008009: event type EV_MSC(0x04): scancode = 0x07
+655.008009: event type EV_SYN(0x00).
+
+Remote button 8:
+667.812010: lirc protocol(nec): scancode = 0x15
+667.812017: event type EV_MSC(0x04): scancode = 0x15
+667.812017: event type EV_SYN(0x00).
+667.864006: lirc protocol(nec): scancode = 0x15 repeat
+667.864009: event type EV_MSC(0x04): scancode = 0x15
+667.864009: event type EV_SYN(0x00).
+
+Remote button 9:
+679.272006: lirc protocol(nec): scancode = 0x9
+679.272012: event type EV_MSC(0x04): scancode = 0x09
+679.272012: event type EV_SYN(0x00).
+679.324005: lirc protocol(nec): scancode = 0x9 repeat
+679.324008: event type EV_MSC(0x04): scancode = 0x09
+679.324008: event type EV_SYN(0x00).
+
+Remote button 0:
+692.372009: lirc protocol(nec): scancode = 0x19
+692.372016: event type EV_MSC(0x04): scancode = 0x19
+692.372016: event type EV_SYN(0x00).
+692.424005: lirc protocol(nec): scancode = 0x19 repeat
+692.424008: event type EV_MSC(0x04): scancode = 0x19
+692.424008: event type EV_SYN(0x00).
+
+Remote button *:
+709.932007: lirc protocol(nec): scancode = 0x16
+709.932014: event type EV_MSC(0x04): scancode = 0x16
+709.932014: event type EV_SYN(0x00).
+709.984007: lirc protocol(nec): scancode = 0x16 repeat
+709.984013: event type EV_MSC(0x04): scancode = 0x16
+709.984013: event type EV_SYN(0x00).
+
+Remote button #:
+765.204007: lirc protocol(nec): scancode = 0xd
+765.204016: event type EV_MSC(0x04): scancode = 0x0d
+765.204016: event type EV_SYN(0x00).
+765.256006: lirc protocol(nec): scancode = 0xd repeat
+765.256009: event type EV_MSC(0x04): scancode = 0x0d
+765.256009: event type EV_SYN(0x00).
+
+Remote button up:
+779.840007: lirc protocol(nec): scancode = 0x18
+779.840012: event type EV_MSC(0x04): scancode = 0x18
+779.840012: event type EV_SYN(0x00).
+
+Remote button left:
+793.576007: lirc protocol(nec): scancode = 0x8
+793.576012: event type EV_MSC(0x04): scancode = 0x08
+793.576012: event type EV_SYN(0x00).
+
+Remote button enter:
+812.208006: lirc protocol(nec): scancode = 0x1c
+812.208013: event type EV_MSC(0x04): scancode = 0x1c
+812.208013: event type EV_SYN(0x00).
+
+Remote button right:
+826.680006: lirc protocol(nec): scancode = 0x5a
+826.680014: event type EV_MSC(0x04): scancode = 0x5a
+826.680014: event type EV_SYN(0x00).
+826.732005: lirc protocol(nec): scancode = 0x5a repeat
+826.732008: event type EV_MSC(0x04): scancode = 0x5a
+826.732008: event type EV_SYN(0x00).
+
+Remote button down:
+840.316005: lirc protocol(nec): scancode = 0x52
+840.316012: event type EV_MSC(0x04): scancode = 0x52
+840.316012: event type EV_SYN(0x00).

@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 from popbuster.app import ApplianceState, PopbusterController
 from popbuster.catalog import Tape, TapeCatalog
 from popbuster.config import AppConfig, ConfigStore
+from popbuster.input import InputAction
 from popbuster.resume import ResumeStore
 
 
@@ -27,6 +28,9 @@ PROJECT_ROOT = Path(__file__).resolve().parents[3]
 LIBRARY_DIR = PROJECT_ROOT / "assets" / "library"
 FONT_PATH = PROJECT_ROOT / "assets" / "fonts" / "Modeseven-L3n5.ttf"
 APP_START_VIDEO_PATH = PROJECT_ROOT / "assets" / "videos" / "app_start.mp4"
+STARTUP_STATIC_IMAGE_PATH = (
+    PROJECT_ROOT / "support" / "plymouth" / "popbuster" / "images" / "static" / "frame_001.png"
+)
 STATE_DIR = Path(os.environ.get("POPBUSTER_STATE_DIR", Path.home() / ".popbuster"))
 RESUME_PATH = STATE_DIR / "resume_positions.json"
 CONFIG_PATH = STATE_DIR / "config.json"
@@ -68,12 +72,19 @@ class KeyWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.key_handler = None
+        self.key_release_handler = None
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         if self.key_handler is not None:
             self.key_handler(event)
             return
         super().keyPressEvent(event)
+
+    def keyReleaseEvent(self, event: QKeyEvent) -> None:
+        if self.key_release_handler is not None:
+            self.key_release_handler(event)
+            return
+        super().keyReleaseEvent(event)
 
 
 class OutputWindow(KeyWindow):
@@ -376,12 +387,20 @@ class DesktopApp:
         self.bumper_timer.setInterval(1800)
         self.bumper_timer.timeout.connect(self.controller.bumper_finished)
 
+        self.primary_hold_timer = QTimer()
+        self.primary_hold_timer.setSingleShot(True)
+        self.primary_hold_timer.setInterval(1200)
+        self.primary_hold_timer.timeout.connect(self._handle_primary_hold)
+
         self.adapter.player.mediaStatusChanged.connect(self._media_status_changed)
         self.adapter.player.errorOccurred.connect(self._media_error)
         self.output.key_handler = self._handle_key
+        self.output.key_release_handler = self._handle_key_release
         self.internal.key_handler = self._handle_key
+        self.internal.key_release_handler = self._handle_key_release
 
     def run(self) -> int:
+        self._show_startup_static()
         if self.fullscreen:
             self._hide_cursor()
             self.output.showFullScreen()
@@ -392,6 +411,15 @@ class DesktopApp:
             self.internal.show()
         QTimer.singleShot(250, self._start_app_intro)
         return self.qt.exec()
+
+    def _show_startup_static(self) -> None:
+        if not STARTUP_STATIC_IMAGE_PATH.exists():
+            return
+        pixmap = QPixmap(str(STARTUP_STATIC_IMAGE_PATH))
+        if pixmap.isNull():
+            return
+        self.output.show_image(pixmap)
+        self.internal.show_image(pixmap)
 
     def _hide_cursor(self) -> None:
         for window in (self.output, self.internal):
@@ -426,6 +454,9 @@ class DesktopApp:
             self.boot_timer.stop()
 
     def _handle_key(self, event: QKeyEvent) -> None:
+        if event.isAutoRepeat():
+            return
+
         key = event.key()
         key_name = QKeySequence(key).toString() or str(key)
         print(
@@ -436,61 +467,38 @@ class DesktopApp:
             self.controller.insert_default_tape()
             if self.controller.current_tape is not None:
                 self.bumper_timer.start()
-        elif key == Qt.Key.Key_M:
-            self.controller.open_menu()
+        elif key in (Qt.Key.Key_M, Qt.Key.Key_Space, Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                self.primary_hold_timer.start()
+            self._dispatch_input(InputAction.PRIMARY)
         elif key == Qt.Key.Key_Up:
-            self.controller.move_menu_selection(-1)
+            self._dispatch_input(InputAction.UP)
         elif key == Qt.Key.Key_Down:
-            self.controller.move_menu_selection(1)
+            self._dispatch_input(InputAction.DOWN)
         elif key == Qt.Key.Key_Left:
-            if self.controller.state == ApplianceState.SETTINGS:
-                self.controller.adjust_selected_setting(-1)
-            elif self.controller.state in {ApplianceState.PLAYING, ApplianceState.PAUSED}:
-                self.controller.skip_previous()
-            elif self.controller.state in {
-                ApplianceState.MENU,
-                ApplianceState.TAPES,
-                ApplianceState.VIDEO_FILTERS,
-                ApplianceState.FILTER_VALUES,
-            }:
-                self.controller.close_menu()
+            self._dispatch_input(InputAction.LEFT)
         elif key == Qt.Key.Key_Right:
-            if self.controller.state == ApplianceState.SETTINGS:
-                self.controller.adjust_selected_setting(1)
-            elif self.controller.state in {ApplianceState.PLAYING, ApplianceState.PAUSED}:
-                self.controller.skip_next()
-            elif self.controller.state in {
-                ApplianceState.MENU,
-                ApplianceState.TAPES,
-                ApplianceState.VIDEO_FILTERS,
-                ApplianceState.FILTER_VALUES,
-            }:
-                self.controller.activate_menu_selection()
-                if self.controller.state == ApplianceState.BUMPER:
-                    self.bumper_timer.start()
-        elif key == Qt.Key.Key_Space:
-            if self.controller.state in {
-                ApplianceState.MENU,
-                ApplianceState.TAPES,
-                ApplianceState.SETTINGS,
-                ApplianceState.VIDEO_FILTERS,
-                ApplianceState.FILTER_VALUES,
-            }:
-                self.controller.activate_menu_selection()
-                if self.controller.state == ApplianceState.BUMPER:
-                    self.bumper_timer.start()
-            elif self.controller.current_tape is None:
-                self.controller.start_shuffle_playback()
-                if self.controller.current_tape is not None:
-                    self.bumper_timer.start()
-            else:
-                self.controller.toggle_play_pause()
+            self._dispatch_input(InputAction.RIGHT)
         elif key in (Qt.Key.Key_E, Qt.Key.Key_Backspace, Qt.Key.Key_Escape):
-            self.bumper_timer.stop()
-            self.controller.eject()
+            self._dispatch_input(InputAction.PRIMARY_HOLD)
         elif key == Qt.Key.Key_Q:
             self.controller.eject()
             self.qt.quit()
+
+    def _handle_key_release(self, event: QKeyEvent) -> None:
+        if event.isAutoRepeat():
+            return
+
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            self.primary_hold_timer.stop()
+
+    def _handle_primary_hold(self) -> None:
+        self._dispatch_input(InputAction.PRIMARY_HOLD)
+
+    def _dispatch_input(self, action: InputAction) -> None:
+        self.controller.handle_input(action)
+        if self.controller.state == ApplianceState.BUMPER:
+            self.bumper_timer.start()
 
     def _media_status_changed(self, status: QMediaPlayer.MediaStatus) -> None:
         if self.playing_app_start_video and status in {

@@ -1,0 +1,12 @@
+remote:
+  protocol: nec
+  code_format: hex
+  buttons:
+    up: 0x18
+    down: 0x52
+    left: 0x08
+    right: 0x5a
+    primary: 0x1c
+
+behavior:
+  primary_hold_ms: 1200

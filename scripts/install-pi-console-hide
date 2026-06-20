@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+CMDLINE_PATH="/boot/firmware/cmdline.txt"
+BACKUP_PATH="/boot/firmware/cmdline.txt.before-popbuster-console-hide"
+
+if [[ ! -f "${CMDLINE_PATH}" ]]; then
+  echo "Missing ${CMDLINE_PATH}; this script is intended for Raspberry Pi OS." >&2
+  exit 1
+fi
+
+sudo cp -n "${CMDLINE_PATH}" "${BACKUP_PATH}"
+
+current="$(sudo cat "${CMDLINE_PATH}")"
+updated="$(
+  printf '%s\n' "${current}" \
+    | tr ' ' '\n' \
+    | grep -Ev '^(vt\.global_cursor_default|loglevel)=' \
+    | xargs
+)"
+
+printf '%s vt.global_cursor_default=0 loglevel=3\n' "${updated}" \
+  | sudo tee "${CMDLINE_PATH}" >/dev/null
+
+cat <<EOF
+Installed Popbuster console-hide boot options.
+
+Backup:
+  ${BACKUP_PATH}
+
+Reboot to test it:
+  sudo reboot
+
+To restore:
+  scripts/restore-pi-console-hide
+EOF

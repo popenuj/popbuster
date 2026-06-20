@@ -23,6 +23,7 @@ The smallest sensible shape is:
 - `popbuster.app`: appliance state machine and user actions
 - `popbuster.catalog`: loads the YAML media library, tape filters, and filter menus
 - `popbuster.config`: loads and saves appliance settings
+- `popbuster.input`: hardware-neutral appliance actions for keyboard, IR, and GPIO adapters
 - `popbuster.resume`: stores playback positions
 - `popbuster.ports`: protocols for display/video/hardware-facing adapters
 - `popbuster.ui.qt_app`: desktop adapter using Qt windows, keyboard input, and QtMultimedia playback
@@ -150,20 +151,29 @@ python -m pip install --upgrade pip
 python -m pip install -e .
 ```
 
-10. Keep Plymouth on the stable stock spinner.
+10. Hide the Linux console flash during boot handoff.
+
+```bash
+cd ~/popbuster
+scripts/install-pi-console-hide
+```
+
+This adds `vt.global_cursor_default=0 loglevel=3` to `/boot/firmware/cmdline.txt` and keeps a backup at `/boot/firmware/cmdline.txt.before-popbuster-console-hide`.
+
+11. Keep Plymouth on the stable stock spinner.
 
 ```bash
 sudo plymouth-set-default-theme -R spinner
 ```
 
-11. Remove any leftover input-rule experiment from earlier prototypes.
+12. Remove any leftover input-rule experiment from earlier prototypes.
 
 ```bash
 sudo rm -f /etc/udev/rules.d/99-popbuster-input.rules
 sudo udevadm control --reload-rules
 ```
 
-12. Install the current appliance boot mode.
+13. Install the current appliance boot mode.
 
 ```bash
 cd ~/popbuster
@@ -380,11 +390,25 @@ Bundled splash sequences:
 - `ken_tv_unboxing`
 - `antenna_fixing`
 
-The default install uses `ken_tv_unboxing`:
+The default install uses `ken_tv_unboxing` in stable `static` mode:
 
 ```bash
 cd /home/johnp/popbuster
 scripts/install-pi-plymouth
+sudo reboot
+```
+
+To test the experimental animated mode, which plays the selected sequence once and then loops static snow until display handoff:
+
+```bash
+POPBUSTER_SPLASH_MODE=animated scripts/install-pi-plymouth
+sudo reboot
+```
+
+Animation speed can be tuned at install time. Higher values hold each frame longer:
+
+```bash
+POPBUSTER_SPLASH_MODE=animated POPBUSTER_SPLASH_ACTIVE_TICKS=28 scripts/install-pi-plymouth
 sudo reboot
 ```
 
@@ -395,7 +419,28 @@ POPBUSTER_SPLASH_SEQUENCE=antenna_fixing scripts/install-pi-plymouth
 sudo reboot
 ```
 
-The installer copies the selected sequence into `/usr/share/plymouth/themes/popbuster`, sets it as the default Plymouth theme, and rebuilds the boot image with `plymouth-set-default-theme -R popbuster`. The static theme displays the selected sequence's first frame. Plymouth starts after the earliest firmware/kernel phase, so a tiny amount of Raspberry Pi boot output may still appear before the custom splash. The brief desktop flash is handled separately by the future kiosk-session work.
+The installer copies the selected sequence into `/usr/share/plymouth/themes/popbuster`, generates the Plymouth script for the selected mode, sets it as the default Plymouth theme, and rebuilds the boot image with `plymouth-set-default-theme -R popbuster`. Plymouth starts after the earliest firmware/kernel phase, so a tiny amount of Raspberry Pi boot output may still appear before the custom splash.
+
+If the custom splash misbehaves, restore the stock spinner:
+
+```bash
+scripts/restore-pi-plymouth-spinner
+sudo reboot
+```
+
+If Linux console text or the terminal cursor appears between Plymouth and Popbuster, install the console-hide boot options:
+
+```bash
+scripts/install-pi-console-hide
+sudo reboot
+```
+
+To restore the previous command line:
+
+```bash
+scripts/restore-pi-console-hide
+sudo reboot
+```
 
 ## Media Library
 
@@ -444,7 +489,7 @@ Use `unknown` when you cannot identify a value and `miscellaneous` when the valu
 
 `tape_id` is optional and links a clip back to a source tape in `tapes.yml`. `recapture` is optional and defaults to `false`; set it to `true` when the clip is usable but should be tried again because of tracking, sync drift, audio, or other capture problems.
 
-`tapes.yml` can define physical VHS source tapes or future curated playback tapes. Physical source tapes preserve the real tape label and can derive their clips from `videos.yml` records with a matching `tape_id`:
+`tapes.yml` can define physical VHS source tapes or future curated playback tapes. A tape without `filters` is a physical/source tape: it preserves the real tape label and derives its clips from `videos.yml` records with a matching `tape_id`:
 
 ```yaml
 tapes:
@@ -453,8 +498,6 @@ tapes:
     tape_name: |-
       RINALDI POPENUCK
       1996 -
-    source_type: physical_vhs
-    recapture: false
 ```
 
 Curated tapes use filters over `videos.yml`:
@@ -555,19 +598,55 @@ The prototype registers `assets/fonts/Modeseven-L3n5.ttf` at startup and uses it
 
 ## Controls
 
-Focus either Popbuster window and use:
+Popbuster is designed around five physical controls: `Up`, `Down`, `Left`, `Right`, and a center `Primary` button.
+
+| Physical control | Appliance behavior |
+| --- | --- |
+| `Up` / `Down` | Move through the current menu |
+| `Left` | Back in menus; restart or return to the previous clip during playback |
+| `Right` | Select in menus; skip to the next clip during playback |
+| `Primary` | Open the main menu from `INSERT TAPE`; select in menus; play/pause during playback |
+| Hold `Primary` | Eject the current tape/queue |
+
+For desktop development, focus either Popbuster window and use:
 
 | Key | Action |
 | --- | --- |
 | `I` or `1` | Insert the first available tape |
-| `M` | Open menu |
+| `M`, `Space`, or `Return` | Primary button |
 | `Up` / `Down` | Move menu selection |
-| `Right` or `Space` | Enter menu item; play the selected tape/filter; activate `Back` or `Close`; in settings, change selected setting immediately |
+| `Right` | Enter menu item; play the selected tape/filter; activate `Back` or `Close`; next clip during playback; in settings, change selected setting immediately |
 | `Left` | Back out of menu; restart/previous clip during playback; in settings, change selected setting immediately |
-| `Right` | Next clip during playback |
-| `Space` | Play/pause; from `INSERT TAPE`, start shuffled local playback |
-| `E`, `Backspace`, or `Escape` | Eject/back |
+| `E`, `Backspace`, or `Escape` | Primary-button hold / eject |
 | `Q` | Quit |
+
+`Shuffle all videos` is an explicit main-menu item rather than a dedicated physical button.
+
+### Future IR Mapping
+
+The five-button remote maps to the same `InputAction` values that the keyboard uses today. The current bundled NEC remote uses the directional pad and Enter, with Enter held for 1.2 seconds to eject.
+
+The Pi receiver uses GPIO17 (physical pin 11):
+
+```text
+receiver Sig -> GPIO17
+receiver V+  -> 3.3V (physical pin 1)
+receiver GND -> GND (physical pin 6)
+```
+
+Enable the receiver once in `/boot/firmware/config.txt`, then reboot:
+
+```text
+dtoverlay=gpio-ir,gpio_pin=17
+```
+
+After deploying Popbuster, install the persistent kernel keymap:
+
+```sh
+scripts/install-pi-ir-remote
+```
+
+This locates the `gpio_ir_recv` device at boot, enables NEC decoding, and maps the learned scancodes in [popbuster-nec.keymap](support/ir/popbuster-nec.keymap). [remote-mapping.example.yml](support/ir/remote-mapping.example.yml) remains the starting point for a different remote.
 
 ## Implementation Plan
 

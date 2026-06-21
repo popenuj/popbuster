@@ -153,6 +153,8 @@ def validate_video_records(
 def validate_tape_records(raw_tapes: list[dict[str, Any]], errors: list[str]) -> None:
     ids = [str(tape.get("id", "")) for tape in raw_tapes]
     add_duplicate_errors("tape", ids, errors)
+    rfid_payloads = [str(tape.get("rfid_payload", "")) for tape in raw_tapes]
+    add_duplicate_errors("RFID payload", rfid_payloads, errors)
 
     for index, tape in enumerate(raw_tapes, start=1):
         label = str(tape.get("id") or f"tape #{index}")
@@ -163,6 +165,10 @@ def validate_tape_records(raw_tapes: list[dict[str, Any]], errors: list[str]) ->
         tape_id = tape.get("id")
         if tape_id is not None:
             validate_id("tape", str(tape_id), errors)
+
+        rfid_payload = tape.get("rfid_payload")
+        if rfid_payload is not None and (not isinstance(rfid_payload, str) or not rfid_payload.strip()):
+            errors.append(f"{label}: rfid_payload must be a non-empty string")
 
         filters = tape.get("filters")
         if filters is None:

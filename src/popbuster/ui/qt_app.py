@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from popbuster.app import ApplianceState, PopbusterController
+from popbuster.adapters.rc522 import RC522TapeReader, RC522Unavailable, rc522_available
 from popbuster.catalog import Tape, TapeCatalog
 from popbuster.config import AppConfig, ConfigStore
 from popbuster.input import InputAction
@@ -37,6 +38,15 @@ CONFIG_PATH = STATE_DIR / "config.json"
 APP_FONT_FAMILY = "Menlo"
 DSI_SIZE = (800, 480)
 MENU_VISIBLE_ROWS = 8
+
+
+def format_position(position_ms: int) -> str:
+    total_seconds = max(0, position_ms // 1000)
+    minutes, seconds = divmod(total_seconds, 60)
+    hours, minutes = divmod(minutes, 60)
+    if hours:
+        return f"{hours}:{minutes:02}:{seconds:02}"
+    return f"{minutes:02}:{seconds:02}"
 
 
 def register_application_fonts() -> None:
@@ -111,6 +121,13 @@ class OutputWindow(KeyWindow):
         self.stack.addWidget(self.image)
         self.setCentralWidget(self.stack)
 
+        self.volume_overlay = QLabel(self.stack, alignment=Qt.AlignmentFlag.AlignCenter)
+        self.volume_overlay.setFont(appliance_font(13))
+        self.volume_overlay.setStyleSheet(
+            "background: #000; color: #8eb6ff; border: 1px solid #8eb6ff; padding: 4px 10px;"
+        )
+        self.volume_overlay.hide()
+
     def show_message(self, text: str, blue: bool = False) -> None:
         color = "#8eb6ff" if blue else "#f7f7f7"
         self.message.setStyleSheet(
@@ -121,15 +138,30 @@ class OutputWindow(KeyWindow):
 
     def show_video(self) -> None:
         self.stack.setCurrentWidget(self.image)
+        self._raise_volume_overlay()
+
+    def show_volume(self, percent: int) -> None:
+        self.show_playback_overlay(f"VOLUME {percent}%")
+
+    def show_playback_overlay(self, text: str) -> None:
+        self.volume_overlay.setText(text)
+        self._position_volume_overlay()
+        self.volume_overlay.show()
+        self.volume_overlay.raise_()
+
+    def hide_volume(self) -> None:
+        self.volume_overlay.hide()
 
     def show_image(self, pixmap: QPixmap) -> None:
         self.current_image = pixmap
         self._refresh_image()
         self.stack.setCurrentWidget(self.image)
+        self._raise_volume_overlay()
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         self._refresh_image()
+        self._position_volume_overlay()
 
     def _refresh_image(self) -> None:
         if self.current_image is None:
@@ -141,6 +173,20 @@ class OutputWindow(KeyWindow):
                 Qt.TransformationMode.SmoothTransformation,
             )
         )
+
+    def _position_volume_overlay(self) -> None:
+        width = min(180, max(120, self.stack.width() // 3))
+        height = 38
+        self.volume_overlay.setGeometry(
+            (self.stack.width() - width) // 2,
+            max(12, self.stack.height() - height - 22),
+            width,
+            height,
+        )
+
+    def _raise_volume_overlay(self) -> None:
+        if self.volume_overlay.isVisible():
+            self.volume_overlay.raise_()
 
 
 class InternalWindow(KeyWindow):
@@ -212,36 +258,60 @@ class QtDisplayVideoAdapter:
         self.player = QMediaPlayer()
         self.audio = QAudioOutput()
         self.video_sink = QVideoSink()
-        self.audio.setVolume(0.7)
+        self.volume_notice_timer = QTimer()
+        self.volume_notice_timer.setSingleShot(True)
+        self.volume_notice_timer.setInterval(1200)
+        self.volume_notice_timer.timeout.connect(self._hide_volume_notice)
+        self.paused_position_ms: int | None = None
+        self.audio.setVolume(1.0)
         self.player.setAudioOutput(self.audio)
         self.player.setVideoSink(self.video_sink)
         self.video_sink.videoFrameChanged.connect(self._video_frame_changed)
 
     def show_boot(self, message: str) -> None:
+        self._clear_playback_feedback()
         self.output.show_message(message)
         self.internal.show_status(message)
 
     def show_idle(self) -> None:
+        self._clear_playback_feedback()
         self.output.show_message("INSERT TAPE", blue=True)
         self.internal.show_status("INSERT TAPE", blue=True)
 
     def show_bumper(self) -> None:
+        self._clear_playback_feedback()
         self.output.show_message("PHV\nPOPBUSTER HOME VIDEO", blue=True)
         self.internal.show_status("PHV\nPOPBUSTER HOME VIDEO", blue=True)
 
     def show_playing(self, tape: Tape, resumed: bool) -> None:
+        self._clear_playback_feedback()
         self.output.show_video()
         self.internal.show_video()
 
     def show_paused(self, tape: Tape) -> None:
         self.output.show_video()
         self.internal.show_video()
+        self.paused_position_ms = self.player.position()
+        self.output.show_playback_overlay(f"PAUSED  {format_position(self.paused_position_ms)}")
 
     def show_status(self, message: str) -> None:
+        self._clear_playback_feedback()
         self.output.show_message(message)
         self.internal.show_status(message)
 
+    def show_volume(self, percent: int) -> None:
+        self.output.show_volume(percent)
+        self.volume_notice_timer.start()
+
+    def show_playback_feedback(self, direction: int, position_ms: int) -> None:
+        marker = ">>" if direction > 0 else "<<"
+        if self.paused_position_ms is not None:
+            self.paused_position_ms = position_ms
+        self.output.show_playback_overlay(f"{marker}  {format_position(position_ms)}")
+        self.volume_notice_timer.start()
+
     def show_error(self, message: str) -> None:
+        self._clear_playback_feedback()
         self.output.show_message(message)
         self.internal.show_status(message)
 
@@ -337,6 +407,20 @@ class QtDisplayVideoAdapter:
     def position_ms(self) -> int:
         return self.player.position()
 
+    def set_volume(self, volume: float) -> None:
+        self.audio.setVolume(min(1.0, max(0.0, volume)))
+
+    def _hide_volume_notice(self) -> None:
+        if self.paused_position_ms is None:
+            self.output.hide_volume()
+            return
+        self.output.show_playback_overlay(f"PAUSED  {format_position(self.paused_position_ms)}")
+
+    def _clear_playback_feedback(self) -> None:
+        self.paused_position_ms = None
+        self.volume_notice_timer.stop()
+        self.output.hide_volume()
+
     def _video_frame_changed(self, frame: QVideoFrame) -> None:
         image = frame.toImage()
         if image.isNull():
@@ -392,6 +476,23 @@ class DesktopApp:
         self.primary_hold_timer.setInterval(1200)
         self.primary_hold_timer.timeout.connect(self._handle_primary_hold)
 
+        self.seek_direction: int | None = None
+        self.seek_holding = False
+        self.seek_hold_timer = QTimer()
+        self.seek_hold_timer.setSingleShot(True)
+        self.seek_hold_timer.setInterval(450)
+        self.seek_hold_timer.timeout.connect(self._start_scrubbing)
+        self.seek_repeat_timer = QTimer()
+        self.seek_repeat_timer.setInterval(180)
+        self.seek_repeat_timer.timeout.connect(self._scrub_once)
+
+        self.rfid_reader: RC522TapeReader | None = None
+        self.present_rfid_payload: str | None = None
+        self.handled_rfid_payload: str | None = None
+        self.rfid_timer = QTimer()
+        self.rfid_timer.setInterval(250)
+        self.rfid_timer.timeout.connect(self._poll_rfid)
+
         self.adapter.player.mediaStatusChanged.connect(self._media_status_changed)
         self.adapter.player.errorOccurred.connect(self._media_error)
         self.output.key_handler = self._handle_key
@@ -409,6 +510,7 @@ class DesktopApp:
 
         if not self.single_display:
             self.internal.show()
+        self._start_rfid_reader()
         QTimer.singleShot(250, self._start_app_intro)
         return self.qt.exec()
 
@@ -476,9 +578,9 @@ class DesktopApp:
         elif key == Qt.Key.Key_Down:
             self._dispatch_input(InputAction.DOWN)
         elif key == Qt.Key.Key_Left:
-            self._dispatch_input(InputAction.LEFT)
+            self._handle_seek_press(-1, InputAction.LEFT)
         elif key == Qt.Key.Key_Right:
-            self._dispatch_input(InputAction.RIGHT)
+            self._handle_seek_press(1, InputAction.RIGHT)
         elif key in (Qt.Key.Key_E, Qt.Key.Key_Backspace, Qt.Key.Key_Escape):
             self._dispatch_input(InputAction.PRIMARY_HOLD)
         elif key == Qt.Key.Key_Q:
@@ -491,9 +593,85 @@ class DesktopApp:
 
         if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             self.primary_hold_timer.stop()
+        elif event.key() == Qt.Key.Key_Left:
+            self._handle_seek_release(-1, InputAction.LEFT)
+        elif event.key() == Qt.Key.Key_Right:
+            self._handle_seek_release(1, InputAction.RIGHT)
 
     def _handle_primary_hold(self) -> None:
         self._dispatch_input(InputAction.PRIMARY_HOLD)
+
+    def _handle_seek_press(self, direction: int, tap_action: InputAction) -> None:
+        if self.controller.state not in {ApplianceState.PLAYING, ApplianceState.PAUSED}:
+            self._dispatch_input(tap_action)
+            return
+        self.seek_direction = direction
+        self.seek_holding = False
+        self.seek_hold_timer.start()
+
+    def _handle_seek_release(self, direction: int, tap_action: InputAction) -> None:
+        if self.seek_direction != direction:
+            return
+        self.seek_hold_timer.stop()
+        self.seek_repeat_timer.stop()
+        if not self.seek_holding:
+            self._dispatch_input(tap_action)
+        self.seek_direction = None
+        self.seek_holding = False
+
+    def _start_scrubbing(self) -> None:
+        if self.seek_direction is None:
+            return
+        self.seek_holding = True
+        self._scrub_once()
+        self.seek_repeat_timer.start()
+
+    def _scrub_once(self) -> None:
+        if self.seek_direction is not None:
+            self.controller.scrub(self.seek_direction)
+
+    def _start_rfid_reader(self) -> None:
+        if not rc522_available():
+            return
+        try:
+            self.rfid_reader = RC522TapeReader()
+        except (OSError, RC522Unavailable) as error:
+            print(f"popbuster: RFID reader unavailable ({error})", flush=True)
+            return
+        print("popbuster: RFID reader ready", flush=True)
+        self.rfid_timer.start()
+
+    def _poll_rfid(self) -> None:
+        if self.rfid_reader is None:
+            return
+        try:
+            payload = self.rfid_reader.read_payload()
+        except OSError as error:
+            print(f"popbuster: RFID read failed ({error})", flush=True)
+            self.rfid_timer.stop()
+            self.rfid_reader.close()
+            self.rfid_reader = None
+            return
+
+        if payload is None:
+            self.present_rfid_payload = None
+            self.handled_rfid_payload = None
+            return
+
+        if payload != self.present_rfid_payload:
+            self.present_rfid_payload = payload
+            print(f"popbuster: RFID tape presented ({payload!r})", flush=True)
+
+        if (
+            payload == self.handled_rfid_payload
+            or self.controller.state not in {ApplianceState.IDLE, ApplianceState.ERROR}
+        ):
+            return
+
+        self.handled_rfid_payload = payload
+        self.controller.insert_rfid_payload(payload)
+        if self.controller.state == ApplianceState.BUMPER:
+            self.bumper_timer.start()
 
     def _dispatch_input(self, action: InputAction) -> None:
         self.controller.handle_input(action)

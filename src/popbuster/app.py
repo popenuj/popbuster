@@ -38,6 +38,7 @@ COMMERCIALS_SETTING = 1
 MENU_ITEMS = ("Tapes", "Video filters", "Shuffle all videos", "Settings")
 BACK_ITEM = "Back"
 CLOSE_ITEM = "Close"
+SCRUB_STEP_MS = 5_000
 
 
 class PopbusterController:
@@ -55,6 +56,7 @@ class PopbusterController:
         self.config: AppConfig = config_store.load()
         self.display = display
         self.video = video
+        self.video.set_volume(self.config.playback_volume_percent / 100)
         self.state = ApplianceState.BOOTING
         self.current_tape: Tape | None = None
         self.playback_queue: list[Tape] = []
@@ -93,6 +95,16 @@ class PopbusterController:
 
         print(f"popbuster: inserting tape {tape_id}", flush=True)
         self._start_queue(queue)
+
+    def insert_rfid_payload(self, payload: str) -> None:
+        """Insert a configured tape without exposing RFID details to the UI."""
+        tape_id = self.catalog.tape_id_for_rfid_payload(payload)
+        if tape_id is None:
+            if self.state in {ApplianceState.IDLE, ApplianceState.ERROR}:
+                self._error("UNKNOWN TAPE")
+            return
+        print(f"popbuster: recognized RFID payload {payload!r} as {tape_id}", flush=True)
+        self.insert_tape(tape_id)
 
     def start_shuffle_playback(self) -> None:
         if self.state not in {ApplianceState.IDLE, ApplianceState.ERROR, ApplianceState.MENU}:
@@ -136,9 +148,9 @@ class PopbusterController:
     def handle_input(self, action: InputAction) -> None:
         """Apply an appliance control without knowing which hardware produced it."""
         if action == InputAction.UP:
-            self.move_menu_selection(-1)
+            self._handle_up_down(1)
         elif action == InputAction.DOWN:
-            self.move_menu_selection(1)
+            self._handle_up_down(-1)
         elif action == InputAction.LEFT:
             self._handle_left()
         elif action == InputAction.RIGHT:
@@ -147,6 +159,23 @@ class PopbusterController:
             self._handle_primary()
         elif action == InputAction.PRIMARY_HOLD:
             self.eject()
+
+    def _handle_up_down(self, volume_direction: int) -> None:
+        if self.state in {ApplianceState.PLAYING, ApplianceState.PAUSED}:
+            self.adjust_volume(volume_direction)
+            return
+        self.move_menu_selection(-volume_direction)
+
+    def adjust_volume(self, direction: int) -> None:
+        """Persist a five-percent playback-volume change and acknowledge it onscreen."""
+        if self.state not in {ApplianceState.PLAYING, ApplianceState.PAUSED}:
+            return
+        volume = min(100, max(5, self.config.playback_volume_percent + direction * 5))
+        if volume != self.config.playback_volume_percent:
+            self.config.playback_volume_percent = volume
+            self.config_store.save(self.config)
+            self.video.set_volume(volume / 100)
+        self.display.show_volume(volume)
 
     def _handle_left(self) -> None:
         if self.state == ApplianceState.SETTINGS:
@@ -429,6 +458,16 @@ class PopbusterController:
         self.video.play()
         self.state = ApplianceState.PLAYING
         self.display.show_playing(self.current_tape, resumed=False)
+
+    def scrub(self, direction: int) -> None:
+        """Seek through the current clip without changing the playback queue."""
+        if self.state not in {ApplianceState.PLAYING, ApplianceState.PAUSED}:
+            return
+        position = max(0, self.video.position_ms() + direction * SCRUB_STEP_MS)
+        self.video.seek_ms(position)
+        self.display.show_playback_feedback(direction, position)
+        if self.state == ApplianceState.PLAYING:
+            self.video.play()
 
     def _error(self, message: str) -> None:
         self.state = ApplianceState.ERROR

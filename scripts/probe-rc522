@@ -1,0 +1,329 @@
+#!/usr/bin/env python3
+"""Identify or deliberately provision one ISO/IEC 14443A tag through an MFRC522 reader.
+
+This is a bench tool, not the Popbuster RFID integration. It is read-only unless
+both --write-payload and --confirm-write are given. Run it with sudo so it can
+hold the RC522 reset pin high.
+"""
+
+from __future__ import annotations
+
+import argparse
+import subprocess
+import sys
+import time
+
+try:
+    import spidev
+except ModuleNotFoundError:
+    print("Missing spidev. Install it with: sudo apt install python3-spidev", file=sys.stderr)
+    raise SystemExit(1)
+
+
+COMMAND_REG = 0x01
+COM_I_EN_REG = 0x02
+COM_IRQ_REG = 0x04
+DIV_IRQ_REG = 0x05
+ERROR_REG = 0x06
+FIFO_DATA_REG = 0x09
+FIFO_LEVEL_REG = 0x0A
+CONTROL_REG = 0x0C
+BIT_FRAMING_REG = 0x0D
+MODE_REG = 0x11
+STATUS2_REG = 0x08
+TX_CONTROL_REG = 0x14
+TX_ASK_REG = 0x15
+CRC_RESULT_REG_H = 0x21
+CRC_RESULT_REG_L = 0x22
+T_MODE_REG = 0x2A
+T_PRESCALER_REG = 0x2B
+T_RELOAD_REG_H = 0x2C
+T_RELOAD_REG_L = 0x2D
+VERSION_REG = 0x37
+
+PCD_IDLE = 0x00
+PCD_AUTHENT = 0x0E
+PCD_CALC_CRC = 0x03
+PCD_TRANSCEIVE = 0x0C
+PCD_SOFT_RESET = 0x0F
+PICC_REQA = 0x26
+PICC_ANTICOLL = 0x93
+PICC_SELECT = 0x93
+PICC_AUTH_KEY_A = 0x60
+PICC_READ = 0x30
+PICC_WRITE = 0xA0
+
+MIFARE_DEFAULT_KEY = [0xFF] * 6
+MIFARE_ACK = 0x0A
+
+SAK_TYPES = {
+    0x00: "MIFARE Ultralight / NTAG-style tag",
+    0x08: "MIFARE Classic 1K or compatible tag",
+    0x09: "MIFARE Mini or compatible tag",
+    0x18: "MIFARE Classic 4K or compatible tag",
+    0x20: "ISO/IEC 14443-4 compatible tag",
+}
+
+
+class RC522:
+    def __init__(self, bus: int, device: int) -> None:
+        self.spi = spidev.SpiDev()
+        self.spi.open(bus, device)
+        self.spi.max_speed_hz = 1_000_000
+        self.spi.mode = 0
+
+    def close(self) -> None:
+        self.spi.close()
+
+    def write(self, register: int, value: int) -> None:
+        self.spi.xfer2([((register << 1) & 0x7E), value & 0xFF])
+
+    def read(self, register: int) -> int:
+        return self.spi.xfer2([((register << 1) & 0x7E) | 0x80, 0])[1]
+
+    def set_bits(self, register: int, mask: int) -> None:
+        self.write(register, self.read(register) | mask)
+
+    def clear_bits(self, register: int, mask: int) -> None:
+        self.write(register, self.read(register) & (~mask & 0xFF))
+
+    def initialize(self) -> None:
+        self.write(COMMAND_REG, PCD_SOFT_RESET)
+        time.sleep(0.05)
+        self.write(T_MODE_REG, 0x8D)
+        self.write(T_PRESCALER_REG, 0x3E)
+        self.write(T_RELOAD_REG_L, 30)
+        self.write(T_RELOAD_REG_H, 0)
+        self.write(TX_ASK_REG, 0x40)
+        self.write(MODE_REG, 0x3D)
+        self.set_bits(TX_CONTROL_REG, 0x03)
+
+    def request(self) -> list[int] | None:
+        self.write(BIT_FRAMING_REG, 0x07)
+        response, bits = self.transceive([PICC_REQA])
+        return response if response is not None and bits == 0x10 else None
+
+    def calculate_crc(self, payload: list[int]) -> list[int]:
+        self.write(COMMAND_REG, PCD_IDLE)
+        self.clear_bits(DIV_IRQ_REG, 0x04)
+        self.set_bits(FIFO_LEVEL_REG, 0x80)
+        for value in payload:
+            self.write(FIFO_DATA_REG, value)
+        self.write(COMMAND_REG, PCD_CALC_CRC)
+
+        deadline = time.monotonic() + 0.05
+        while time.monotonic() < deadline:
+            if self.read(DIV_IRQ_REG) & 0x04:
+                break
+            time.sleep(0.001)
+
+        return [self.read(CRC_RESULT_REG_L), self.read(CRC_RESULT_REG_H)]
+
+    def uid(self) -> list[int] | None:
+        self.write(BIT_FRAMING_REG, 0)
+        response, _ = self.transceive([PICC_ANTICOLL, 0x20])
+        if response is None or len(response) != 5:
+            return None
+
+        checksum = 0
+        for value in response[:4]:
+            checksum ^= value
+        return response[:4] if checksum == response[4] else None
+
+    def select(self, uid: list[int]) -> int | None:
+        checksum = 0
+        for value in uid:
+            checksum ^= value
+        frame = [PICC_SELECT, 0x70, *uid, checksum]
+        response, bits = self.transceive(frame + self.calculate_crc(frame))
+        if response is None or bits != 0x18 or not response:
+            return None
+        return response[0]
+
+    def authenticate(self, block: int, uid: list[int]) -> bool:
+        payload = [PICC_AUTH_KEY_A, block, *MIFARE_DEFAULT_KEY, *uid[-4:]]
+        self.write(COM_I_EN_REG, 0x92)
+        self.clear_bits(COM_IRQ_REG, 0x80)
+        self.set_bits(FIFO_LEVEL_REG, 0x80)
+        self.write(COMMAND_REG, PCD_IDLE)
+        for value in payload:
+            self.write(FIFO_DATA_REG, value)
+        self.write(COMMAND_REG, PCD_AUTHENT)
+
+        deadline = time.monotonic() + 0.05
+        while time.monotonic() < deadline:
+            irq = self.read(COM_IRQ_REG)
+            if irq & 0x11:
+                break
+            time.sleep(0.001)
+
+        return not (self.read(ERROR_REG) & 0x13) and bool(self.read(STATUS2_REG) & 0x08)
+
+    def stop_crypto(self) -> None:
+        self.clear_bits(STATUS2_REG, 0x08)
+
+    def read_block(self, block: int) -> list[int] | None:
+        frame = [PICC_READ, block]
+        response, bits = self.transceive(frame + self.calculate_crc(frame))
+        if response is None or bits != 0x90 or len(response) < 16:
+            return None
+        return response[:16]
+
+    def write_block(self, block: int, data: bytes) -> bool:
+        if len(data) != 16:
+            raise ValueError("MIFARE Classic blocks are exactly 16 bytes")
+
+        command = [PICC_WRITE, block]
+        response, bits = self.transceive(command + self.calculate_crc(command))
+        if response is None or bits != 4 or (response[0] & 0x0F) != MIFARE_ACK:
+            return False
+
+        payload = list(data)
+        response, bits = self.transceive(payload + self.calculate_crc(payload))
+        return response is not None and bits == 4 and (response[0] & 0x0F) == MIFARE_ACK
+
+    def transceive(self, payload: list[int]) -> tuple[list[int] | None, int]:
+        self.write(COM_I_EN_REG, 0xF7)
+        self.clear_bits(COM_IRQ_REG, 0x80)
+        self.set_bits(FIFO_LEVEL_REG, 0x80)
+        self.write(COMMAND_REG, PCD_IDLE)
+        for value in payload:
+            self.write(FIFO_DATA_REG, value)
+        self.write(COMMAND_REG, PCD_TRANSCEIVE)
+        self.set_bits(BIT_FRAMING_REG, 0x80)
+
+        deadline = time.monotonic() + 0.05
+        while time.monotonic() < deadline:
+            irq = self.read(COM_IRQ_REG)
+            if irq & 0x31:
+                break
+            time.sleep(0.001)
+
+        self.clear_bits(BIT_FRAMING_REG, 0x80)
+        if self.read(ERROR_REG) & 0x1B:
+            return None, 0
+
+        count = self.read(FIFO_LEVEL_REG)
+        last_bits = self.read(CONTROL_REG) & 0x07
+        bits = (count - 1) * 8 + last_bits if last_bits else count * 8
+        return [self.read(FIFO_DATA_REG) for _ in range(count)], bits
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--bus", type=int, default=0, help="SPI bus number (default: 0)")
+    parser.add_argument("--device", type=int, default=0, help="SPI device/CE number (default: 0)")
+    parser.add_argument("--reset-pin", type=int, default=25, help="RC522 reset GPIO (default: 25)")
+    parser.add_argument("--timeout", type=float, default=20, help="Seconds to wait for one tag")
+    parser.add_argument("--block", type=int, default=4, help="MIFARE Classic data block (default: 4)")
+    parser.add_argument("--write-payload", help="UTF-8 payload to write to one 16-byte MIFARE data block")
+    parser.add_argument("--confirm-write", action="store_true", help="Required with --write-payload")
+    parser.add_argument("--expected-uid", help="Abort unless the presented UID matches, e.g. 03:4B:7C:00")
+    return parser.parse_args()
+
+
+def payload_bytes(payload: str) -> bytes:
+    encoded = payload.encode("utf-8")
+    if not encoded:
+        raise ValueError("Payload cannot be empty")
+    if len(encoded) > 16:
+        raise ValueError("Payload must fit in one 16-byte MIFARE Classic data block")
+    return encoded.ljust(16, b"\0")
+
+
+def printable_data(data: list[int]) -> str:
+    return bytes(data).rstrip(b"\0").decode("utf-8", errors="replace")
+
+
+def main() -> int:
+    args = parse_args()
+    if args.write_payload and not args.confirm_write:
+        print("Refusing to write without --confirm-write.", file=sys.stderr)
+        return 2
+    if args.confirm_write and not args.write_payload:
+        print("--confirm-write requires --write-payload.", file=sys.stderr)
+        return 2
+    if args.write_payload:
+        try:
+            payload_bytes(args.write_payload)
+        except ValueError as error:
+            print(error, file=sys.stderr)
+            return 2
+    if not 0 <= args.block <= 63:
+        print("MIFARE Classic 1K blocks must be between 0 and 63.", file=sys.stderr)
+        return 2
+    if args.block in {0, 3, 7, 11, 15, 19, 23, 27, 31, 35, 39, 43, 47, 51, 55, 59, 63}:
+        print("Refusing to use a manufacturer or sector-trailer block.", file=sys.stderr)
+        return 2
+
+    subprocess.run(["pinctrl", "set", str(args.reset_pin), "op", "dh"], check=True)
+
+    reader = RC522(args.bus, args.device)
+    try:
+        reader.initialize()
+        version = reader.read(VERSION_REG)
+        print(f"RC522 version register: 0x{version:02X}")
+        if version in {0x00, 0xFF}:
+            print("Reader did not respond. Check SPI0 wiring, power, ground, and RST.", file=sys.stderr)
+            return 1
+
+        print("Present one tag or fob to the reader...")
+        deadline = time.monotonic() + args.timeout
+        while time.monotonic() < deadline:
+            atqa = reader.request()
+            if atqa is None:
+                time.sleep(0.05)
+                continue
+            uid = reader.uid()
+            if uid is None:
+                print("Tag detected, but its UID could not be read. Try holding it steady.")
+                time.sleep(0.2)
+                continue
+            print(f"Tag UID: {':'.join(f'{value:02X}' for value in uid)}")
+            uid_text = ":".join(f"{value:02X}" for value in uid)
+            if args.expected_uid and uid_text.upper() != args.expected_uid.upper():
+                print(f"Expected UID {args.expected_uid}, refusing tag {uid_text}.", file=sys.stderr)
+                return 2
+            print(f"ATQA: {':'.join(f'{value:02X}' for value in atqa)}")
+            sak = reader.select(uid)
+            if sak is None:
+                print("Tag UID read, but tag type selection failed.")
+                return 1
+            print(f"SAK: 0x{sak:02X} ({SAK_TYPES.get(sak, 'unknown tag type')})")
+
+            if not args.write_payload:
+                return 0
+            if sak not in {0x08, 0x09, 0x18}:
+                print("This provisioning mode supports MIFARE Classic-style tags only.", file=sys.stderr)
+                return 2
+            if not reader.authenticate(args.block, uid):
+                print("Authentication failed. The tag may not use the default MIFARE key.", file=sys.stderr)
+                return 1
+            try:
+                existing = reader.read_block(args.block)
+                if existing is None:
+                    print("Could not read the selected data block.", file=sys.stderr)
+                    return 1
+                print(f"Block {args.block} before write: {printable_data(existing)!r}")
+
+                data = payload_bytes(args.write_payload)
+                if not reader.write_block(args.block, data):
+                    print("Tag rejected the write.", file=sys.stderr)
+                    return 1
+                verified = reader.read_block(args.block)
+                if verified != list(data):
+                    print("Write completed but verification failed.", file=sys.stderr)
+                    return 1
+                print(f"Block {args.block} now contains: {printable_data(verified)!r}")
+                return 0
+            finally:
+                reader.stop_crypto()
+
+        print("No tag detected before timeout.", file=sys.stderr)
+        return 1
+    finally:
+        reader.close()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

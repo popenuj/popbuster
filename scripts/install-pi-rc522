@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SERVICE_TARGET="/etc/systemd/system/popbuster-rc522.service"
+
+if [[ ! -e /dev/spidev0.0 ]]; then
+  echo "SPI0 CE0 is not available. Enable SPI first:" >&2
+  echo "  sudo raspi-config nonint do_spi 0" >&2
+  exit 1
+fi
+
+if ! python3 -c 'import spidev' >/dev/null 2>&1; then
+  echo "python3-spidev is required. Install it with: sudo apt install python3-spidev" >&2
+  exit 1
+fi
+
+sudo tee "${SERVICE_TARGET}" >/dev/null <<'EOF'
+[Unit]
+Description=Prepare Popbuster RC522 reset pin
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/pinctrl set 25 op dh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=graphical.target
+EOF
+
+sudo systemctl daemon-reload
+sudo systemctl enable popbuster-rc522.service
+sudo systemctl restart popbuster-rc522.service
+
+echo "Prepared RC522 reset on GPIO25 for Popbuster."

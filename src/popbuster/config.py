@@ -9,6 +9,7 @@ from pathlib import Path
 class AppConfig:
     commercials_enabled: bool = True
     opening_jingle_enabled: bool = True
+    playback_volume_percent: int = 100
 
 
 class ConfigStore:
@@ -28,6 +29,7 @@ class ConfigStore:
         return AppConfig(
             commercials_enabled=bool(raw.get("commercials_enabled", True)),
             opening_jingle_enabled=bool(raw.get("opening_jingle_enabled", True)),
+            playback_volume_percent=_volume_percent(raw.get("playback_volume_percent", 100)),
         )
 
     def save(self, config: AppConfig) -> None:
@@ -35,3 +37,10 @@ class ConfigStore:
             json.dumps(asdict(config), indent=2, sort_keys=True),
             encoding="utf-8",
         )
+
+
+def _volume_percent(value: object) -> int:
+    try:
+        return min(100, max(5, int(value)))
+    except (TypeError, ValueError):
+        return 100

@@ -1,10 +1,19 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
 from popbuster.catalog import Tape
 from popbuster.config import AppConfig
+
+
+@dataclass(frozen=True)
+class PlaybackContext:
+    tape: Tape
+    queue_title: str
+    item_index: int
+    item_count: int
 
 
 class DisplayPort(Protocol):
@@ -14,15 +23,17 @@ class DisplayPort(Protocol):
 
     def show_bumper(self) -> None: ...
 
-    def show_playing(self, tape: Tape, resumed: bool) -> None: ...
+    def show_playing(self, context: PlaybackContext, resumed: bool) -> None: ...
 
-    def show_paused(self, tape: Tape) -> None: ...
+    def show_paused(self, context: PlaybackContext) -> None: ...
 
     def show_status(self, message: str) -> None: ...
 
     def show_volume(self, percent: int) -> None: ...
 
-    def show_playback_feedback(self, direction: int, position_ms: int) -> None: ...
+    def show_playback_feedback(
+        self, direction: int, position_ms: int, duration_ms: int
+    ) -> None: ...
 
     def show_error(self, message: str) -> None: ...
 
@@ -49,5 +60,7 @@ class VideoPort(Protocol):
     def seek_ms(self, position_ms: int) -> None: ...
 
     def position_ms(self) -> int: ...
+
+    def duration_ms(self) -> int: ...
 
     def set_volume(self, volume: float) -> None: ...

@@ -19,9 +19,10 @@ from PySide6.QtWidgets import (
 
 from popbuster.app import ApplianceState, PopbusterController
 from popbuster.adapters.rc522 import RC522TapeReader, RC522Unavailable, rc522_available
-from popbuster.catalog import Tape, TapeCatalog
+from popbuster.catalog import TapeCatalog
 from popbuster.config import AppConfig, ConfigStore
 from popbuster.input import InputAction
+from popbuster.ports import PlaybackContext
 from popbuster.resume import ResumeStore
 
 
@@ -126,6 +127,8 @@ class OutputWindow(KeyWindow):
         self.volume_overlay.setStyleSheet(
             "background: #000; color: #8eb6ff; border: 1px solid #8eb6ff; padding: 4px 10px;"
         )
+        self.volume_overlay.setWordWrap(True)
+        self.playback_overlay_expanded = False
         self.volume_overlay.hide()
 
     def show_message(self, text: str, blue: bool = False) -> None:
@@ -143,7 +146,8 @@ class OutputWindow(KeyWindow):
     def show_volume(self, percent: int) -> None:
         self.show_playback_overlay(f"VOLUME {percent}%")
 
-    def show_playback_overlay(self, text: str) -> None:
+    def show_playback_overlay(self, text: str, *, expanded: bool = False) -> None:
+        self.playback_overlay_expanded = expanded
         self.volume_overlay.setText(text)
         self._position_volume_overlay()
         self.volume_overlay.show()
@@ -175,8 +179,12 @@ class OutputWindow(KeyWindow):
         )
 
     def _position_volume_overlay(self) -> None:
-        width = min(180, max(120, self.stack.width() // 3))
-        height = 38
+        if self.playback_overlay_expanded:
+            width = min(360, max(240, self.stack.width() * 3 // 5))
+            height = 112
+        else:
+            width = min(240, max(120, self.stack.width() // 3))
+            height = 38
         self.volume_overlay.setGeometry(
             (self.stack.width() - width) // 2,
             max(12, self.stack.height() - height - 22),
@@ -263,6 +271,8 @@ class QtDisplayVideoAdapter:
         self.volume_notice_timer.setInterval(1200)
         self.volume_notice_timer.timeout.connect(self._hide_volume_notice)
         self.paused_position_ms: int | None = None
+        self.paused_duration_ms = 0
+        self.paused_context: PlaybackContext | None = None
         self.audio.setVolume(1.0)
         self.player.setAudioOutput(self.audio)
         self.player.setVideoSink(self.video_sink)
@@ -283,16 +293,20 @@ class QtDisplayVideoAdapter:
         self.output.show_message("PHV\nPOPBUSTER HOME VIDEO", blue=True)
         self.internal.show_status("PHV\nPOPBUSTER HOME VIDEO", blue=True)
 
-    def show_playing(self, tape: Tape, resumed: bool) -> None:
+    def show_playing(self, context: PlaybackContext, resumed: bool) -> None:
         self._clear_playback_feedback()
         self.output.show_video()
         self.internal.show_video()
+        self.output.show_playback_overlay(self._now_playing_text(context), expanded=True)
+        self.volume_notice_timer.start()
 
-    def show_paused(self, tape: Tape) -> None:
+    def show_paused(self, context: PlaybackContext) -> None:
         self.output.show_video()
         self.internal.show_video()
+        self.paused_context = context
         self.paused_position_ms = self.player.position()
-        self.output.show_playback_overlay(f"PAUSED  {format_position(self.paused_position_ms)}")
+        self.paused_duration_ms = self.duration_ms()
+        self._show_paused_overlay()
 
     def show_status(self, message: str) -> None:
         self._clear_playback_feedback()
@@ -303,11 +317,16 @@ class QtDisplayVideoAdapter:
         self.output.show_volume(percent)
         self.volume_notice_timer.start()
 
-    def show_playback_feedback(self, direction: int, position_ms: int) -> None:
+    def show_playback_feedback(
+        self, direction: int, position_ms: int, duration_ms: int
+    ) -> None:
         marker = ">>" if direction > 0 else "<<"
         if self.paused_position_ms is not None:
             self.paused_position_ms = position_ms
-        self.output.show_playback_overlay(f"{marker}  {format_position(position_ms)}")
+            self.paused_duration_ms = duration_ms
+        self.output.show_playback_overlay(
+            f"{marker}  {format_position(position_ms)} / {format_position(duration_ms)}"
+        )
         self.volume_notice_timer.start()
 
     def show_error(self, message: str) -> None:
@@ -407,19 +426,54 @@ class QtDisplayVideoAdapter:
     def position_ms(self) -> int:
         return self.player.position()
 
+    def duration_ms(self) -> int:
+        return self.player.duration()
+
     def set_volume(self, volume: float) -> None:
         self.audio.setVolume(min(1.0, max(0.0, volume)))
 
     def _hide_volume_notice(self) -> None:
-        if self.paused_position_ms is None:
+        if self.paused_position_ms is None or self.paused_context is None:
             self.output.hide_volume()
             return
-        self.output.show_playback_overlay(f"PAUSED  {format_position(self.paused_position_ms)}")
+        self._show_paused_overlay()
 
     def _clear_playback_feedback(self) -> None:
         self.paused_position_ms = None
+        self.paused_duration_ms = 0
+        self.paused_context = None
         self.volume_notice_timer.stop()
         self.output.hide_volume()
+
+    def _now_playing_text(self, context: PlaybackContext) -> str:
+        return "\n".join(
+            (
+                "NOW PLAYING",
+                context.tape.title,
+                context.queue_title,
+                f"{context.item_index} OF {context.item_count}",
+            )
+        )
+
+    def _show_paused_overlay(self) -> None:
+        if self.paused_context is None or self.paused_position_ms is None:
+            return
+        self.output.show_playback_overlay(
+            "\n".join(
+                (
+                    "PAUSED",
+                    self.paused_context.tape.title,
+                    self.paused_context.queue_title,
+                    (
+                        f"{format_position(self.paused_position_ms)} / "
+                        f"{format_position(self.paused_duration_ms)}"
+                        f"    {self.paused_context.item_index} OF "
+                        f"{self.paused_context.item_count}"
+                    ),
+                )
+            ),
+            expanded=True,
+        )
 
     def _video_frame_changed(self, frame: QVideoFrame) -> None:
         image = frame.toImage()

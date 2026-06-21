@@ -614,7 +614,7 @@ Popbuster is designed around five physical controls: `Up`, `Down`, `Left`, `Righ
 | `Up` / `Down` | Move through the current menu; adjust playback volume in 5% steps while playing or paused |
 | `Left` | Back in menus; tap to restart/previous clip, or hold to scrub backward during playback |
 | `Right` | Select in menus; tap to skip to the next clip, or hold to scrub forward during playback |
-| `Primary` | Open the main menu from `INSERT TAPE`; select in menus; play/pause during playback, with an on-screen paused time indicator |
+| `Primary` | Open the main menu from `INSERT TAPE`; select in menus; play/pause during playback. Playback briefly shows the clip and tape/filter title; pause keeps that context with elapsed/total time onscreen |
 | Hold `Primary` | Eject the current tape/queue |
 
 For desktop development, focus either Popbuster window and use:
@@ -736,7 +736,7 @@ This is the shared working list for Popbuster. Keep it practical and revise it w
 - [x] Test the current Pi build with real synced home-video clips.
 - [ ] Tune the menu flow after using it on the 4.3-inch display.
 - [ ] Decide whether the main menu order should remain `Tapes`, `Video filters`, `Settings`.
-- [ ] Add clearer now-playing status: clip title, tape/filter title, and position in queue.
+- [x] Add clearer now-playing status: clip title, tape/filter title, and position in queue.
 - [x] Add on-screen pause state or a subtle paused indicator.
 - [x] Use `Left` tap for restart/previous, with hold for backward scrubbing.
 - [x] Use `Space`/`Primary` at `INSERT TAPE` to open the main menu; keep shuffle as an explicit menu item.

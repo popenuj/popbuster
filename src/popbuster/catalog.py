@@ -125,6 +125,15 @@ class TapeCatalog:
                 return tape_definition.id
         return None
 
+    def title_for_tape(self, tape_id: str) -> str:
+        tape_definition = self._tape_definitions.get(tape_id)
+        if tape_definition is not None:
+            return tape_definition.title
+        tape = self._tapes.get(tape_id)
+        if tape is not None:
+            return tape.title
+        return tape_id.replace("_", " ").title()
+
     def first_available(self) -> Tape | None:
         for tape in self._tapes.values():
             if tape.video_path.exists():

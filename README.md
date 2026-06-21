@@ -383,14 +383,14 @@ sudo reboot
 
 The Pi 5 boots quickly enough that this is a reasonable prototype baseline, and it avoids Plymouth/display handoff flicker while the app launch path is still evolving.
 
-Popbuster also includes an experimental custom Plymouth theme. It currently holds a single frame until the OS hands off to the app session. In testing, Plymouth could briefly show the frame, go black during display handoff, show it again, then hand off to Popbuster. Keep it as an experiment; the app-start video/static sequence is the safer place to create the polished Popbuster boot illusion for now.
+Popbuster also includes an experimental custom Plymouth theme. It plays a fixed sequence, a short deterministic static run, then a CRT shutoff tail before holding black. That makes the variable display handoff read as the TV being off, until Popbuster begins its own static/jingle turn-on.
 
 Bundled splash sequences:
 
 - `ken_tv_unboxing`
 - `antenna_fixing`
 
-The default install uses `ken_tv_unboxing` in stable `static` mode:
+The default install uses `ken_tv_unboxing` in animated mode:
 
 ```bash
 cd /home/johnp/popbuster
@@ -398,18 +398,27 @@ scripts/install-pi-plymouth
 sudo reboot
 ```
 
-To test the experimental animated mode, which plays the selected sequence once and then loops static snow until display handoff:
+To install a still-frame fallback instead:
 
 ```bash
-POPBUSTER_SPLASH_MODE=animated scripts/install-pi-plymouth
+POPBUSTER_SPLASH_MODE=static scripts/install-pi-plymouth
 sudo reboot
 ```
 
-Animation speed can be tuned at install time. Higher values hold each frame longer:
+The animated flow uses three timing groups: active sequence frames, static frames, and the final shutoff frames. Higher values hold that group longer:
 
 ```bash
-POPBUSTER_SPLASH_MODE=animated POPBUSTER_SPLASH_ACTIVE_TICKS=28 scripts/install-pi-plymouth
+POPBUSTER_SPLASH_ACTIVE_TICKS=20 \
+POPBUSTER_SPLASH_STATIC_TICKS=3 \
+POPBUSTER_SPLASH_SHUTOFF_TICKS=4 \
+scripts/install-pi-plymouth
 sudo reboot
+```
+
+The seven 800x480 PNGs in `support/plymouth/popbuster/images/tv_shutoff/` are extracted from a local CRT-shutoff source video. Regenerate them after replacing that source:
+
+```bash
+scripts/extract-plymouth-shutoff-frames /path/to/tv-shutoff.mp4
 ```
 
 To install the antenna sequence instead:
@@ -602,10 +611,10 @@ Popbuster is designed around five physical controls: `Up`, `Down`, `Left`, `Righ
 
 | Physical control | Appliance behavior |
 | --- | --- |
-| `Up` / `Down` | Move through the current menu |
-| `Left` | Back in menus; restart or return to the previous clip during playback |
-| `Right` | Select in menus; skip to the next clip during playback |
-| `Primary` | Open the main menu from `INSERT TAPE`; select in menus; play/pause during playback |
+| `Up` / `Down` | Move through the current menu; adjust playback volume in 5% steps while playing or paused |
+| `Left` | Back in menus; tap to restart/previous clip, or hold to scrub backward during playback |
+| `Right` | Select in menus; tap to skip to the next clip, or hold to scrub forward during playback |
+| `Primary` | Open the main menu from `INSERT TAPE`; select in menus; play/pause during playback, with an on-screen paused time indicator |
 | Hold `Primary` | Eject the current tape/queue |
 
 For desktop development, focus either Popbuster window and use:
@@ -614,9 +623,9 @@ For desktop development, focus either Popbuster window and use:
 | --- | --- |
 | `I` or `1` | Insert the first available tape |
 | `M`, `Space`, or `Return` | Primary button |
-| `Up` / `Down` | Move menu selection |
-| `Right` | Enter menu item; play the selected tape/filter; activate `Back` or `Close`; next clip during playback; in settings, change selected setting immediately |
-| `Left` | Back out of menu; restart/previous clip during playback; in settings, change selected setting immediately |
+| `Up` / `Down` | Move menu selection; adjust playback volume while playing or paused |
+| `Right` | Enter menu item; play the selected tape/filter; activate `Back` or `Close`; tap next clip or hold to scrub forward with a time indicator during playback; in settings, change selected setting immediately |
+| `Left` | Back out of menu; tap restart/previous clip or hold to scrub backward with a time indicator during playback; in settings, change selected setting immediately |
 | `E`, `Backspace`, or `Escape` | Primary-button hold / eject |
 | `Q` | Quit |
 
@@ -647,6 +656,64 @@ scripts/install-pi-ir-remote
 ```
 
 This locates the `gpio_ir_recv` device at boot, enables NEC decoding, and maps the learned scancodes in [popbuster-nec.keymap](support/ir/popbuster-nec.keymap). [remote-mapping.example.yml](support/ir/remote-mapping.example.yml) remains the starting point for a different remote.
+
+### RC522 RFID Probe
+
+The RC522 reader uses SPI0. For a read-only bench test, wire `SDA/SS`, `SCK`, `MOSI`, `MISO`, and `RST` to GPIO8, GPIO11, GPIO10, GPIO9, and GPIO25 respectively. Use 3.3V power and leave `IRQ` disconnected.
+
+Enable SPI, reboot, install the system SPI package, then run the probe with a card or fob presented to the reader:
+
+```sh
+sudo raspi-config nonint do_spi 0
+sudo reboot
+
+sudo apt install python3-spidev
+cd ~/popbuster
+sudo scripts/probe-rc522
+```
+
+The probe reports the RC522 version register, UID, and tag type. It assumes `/dev/spidev0.0` and reset GPIO25. Override either with `--bus`, `--device`, or `--reset-pin` when experimenting with different wiring.
+
+The included fob identifies as a MIFARE Classic-compatible tag. To write a short, explicit test payload to safe data block `4`, first confirm its UID with the read-only probe, then use the UID as a guard:
+
+```sh
+sudo scripts/probe-rc522 \
+  --expected-uid 03:4B:7C:00 \
+  --write-payload PB1:TEST \
+  --confirm-write
+```
+
+This never writes the manufacturer block (`0`) or a sector-trailer block. The tag must use the standard MIFARE Classic default key; the command reads the block before writing and verifies the result afterward.
+
+### RC522 Fob As A Tape
+
+The current MIFARE Classic test fob is provisioned as `PB1:TEST`. That payload is mapped in `assets/library/tapes.yml` to the `Rinaldi Popenuck 1996` source-tape collection, so placing the fob on the reader from Popbuster's `INSERT TAPE` screen starts that collection just like a physical tape.
+
+After deploying the application, install the small boot service that holds RC522 `RST` (GPIO25) high before the kiosk session starts:
+
+```sh
+cd ~/popbuster
+scripts/install-pi-rc522
+sudo reboot
+```
+
+The application detects `/dev/spidev0.0` automatically. macOS development remains unchanged when no reader is present. A presented payload is only acted on once; remove the fob before presenting it again. This is intentionally a MIFARE Classic proof-of-concept. The forthcoming NTAG215 stickers will use a separate NFC Type 2/NDEF adapter while retaining the same logical Popbuster payload-to-tape mapping.
+
+### MAX98357A Internal Audio
+
+The internal mono amplifier uses the Pi's I2S pins: `BCLK` on GPIO18 (physical pin 12), `LRC` on GPIO19 (pin 35), and `DIN` on GPIO21 (pin 40). Wire `VIN` to 5V and `GND` to Pi ground. With the amplifier's `SD_MODE` pin left unconnected, add this to `/boot/firmware/config.txt` and reboot:
+
+```ini
+dtoverlay=max98357a,no-sdmode
+```
+
+Raspberry Pi OS exposes it as the `MAX98357A` ALSA card. Confirm the card with `aplay -l`, then test it directly with `speaker-test -D hw:2,0 -c 2 -t wav` (the card number may differ on a different Pi). PipeWire should select its `Built-in Audio Stereo` sink as the default. Check with `wpctl status` and set its system volume with:
+
+```sh
+wpctl set-volume @DEFAULT_AUDIO_SINK@ 1.0
+```
+
+Popbuster begins at full application volume and remembers remote volume changes in 5% steps. The final appliance's practical loudness should still be bounded through the system sink. A 4 Ohm, 3W passive full-range speaker is the recommended match for the 5V MAX98357A configuration.
 
 ## Implementation Plan
 

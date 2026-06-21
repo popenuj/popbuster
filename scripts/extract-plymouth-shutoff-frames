@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+OUTPUT_DIR="${PROJECT_ROOT}/support/plymouth/popbuster/images/tv_shutoff"
+
+if ! command -v ffmpeg >/dev/null 2>&1; then
+  echo "ffmpeg is required to extract Plymouth shutoff frames." >&2
+  exit 1
+fi
+
+if [[ $# -ne 1 ]]; then
+  echo "Usage: scripts/extract-plymouth-shutoff-frames /path/to/tv-shutoff.mp4" >&2
+  exit 2
+fi
+
+SOURCE_VIDEO="$1"
+
+if [[ ! -f "${SOURCE_VIDEO}" ]]; then
+  echo "TV shutoff video not found: ${SOURCE_VIDEO}" >&2
+  exit 1
+fi
+
+mkdir -p "${OUTPUT_DIR}"
+rm -f "${OUTPUT_DIR}"/frame_*.png
+
+ffmpeg -y -hide_banner -loglevel error \
+  -t 0.25 \
+  -i "${SOURCE_VIDEO}" \
+  -an \
+  -vf "fps=30,scale=800:480:force_original_aspect_ratio=decrease,pad=800:480:(ow-iw)/2:(oh-ih)/2:black" \
+  -frames:v 8 \
+  "${OUTPUT_DIR}/frame_%03d.png"
+
+echo "Extracted TV shutoff frames to ${OUTPUT_DIR}"

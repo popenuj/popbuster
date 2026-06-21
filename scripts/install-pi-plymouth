@@ -3,13 +3,15 @@ set -euo pipefail
 
 PROJECT_ROOT="${POPBUSTER_PROJECT_ROOT:-${HOME}/popbuster}"
 SEQUENCE="${POPBUSTER_SPLASH_SEQUENCE:-ken_tv_unboxing}"
-MODE="${POPBUSTER_SPLASH_MODE:-static}"
+MODE="${POPBUSTER_SPLASH_MODE:-animated}"
 ACTIVE_TICKS_PER_FRAME="${POPBUSTER_SPLASH_ACTIVE_TICKS:-20}"
 STATIC_TICKS_PER_FRAME="${POPBUSTER_SPLASH_STATIC_TICKS:-3}"
+SHUTOFF_TICKS_PER_FRAME="${POPBUSTER_SPLASH_SHUTOFF_TICKS:-4}"
 THEME_NAME="popbuster"
 THEME_SOURCE="${PROJECT_ROOT}/support/plymouth/${THEME_NAME}"
 SEQUENCE_SOURCE="${THEME_SOURCE}/images/${SEQUENCE}"
 STATIC_SOURCE="${THEME_SOURCE}/images/static"
+SHUTOFF_SOURCE="${THEME_SOURCE}/images/tv_shutoff"
 THEME_TARGET="${POPBUSTER_PLYMOUTH_THEME_TARGET:-/usr/share/plymouth/themes/${THEME_NAME}}"
 
 if [[ ! -d "${THEME_SOURCE}" ]]; then
@@ -31,6 +33,11 @@ if [[ ! -d "${STATIC_SOURCE}" ]]; then
   exit 1
 fi
 
+if [[ ! -d "${SHUTOFF_SOURCE}" ]]; then
+  echo "Missing TV shutoff frames: ${SHUTOFF_SOURCE}" >&2
+  exit 1
+fi
+
 if [[ "${MODE}" != "static" && "${MODE}" != "animated" ]]; then
   echo "Unsupported POPBUSTER_SPLASH_MODE: ${MODE}" >&2
   echo "Use 'static' or 'animated'." >&2
@@ -48,10 +55,12 @@ trap 'rm -rf "${tmp_dir}"' EXIT
 
 mkdir -p "${tmp_dir}/${THEME_NAME}/images/active"
 mkdir -p "${tmp_dir}/${THEME_NAME}/images/static"
+mkdir -p "${tmp_dir}/${THEME_NAME}/images/tv_shutoff"
 
 cp "${THEME_SOURCE}/popbuster.plymouth" "${tmp_dir}/${THEME_NAME}/"
 cp "${SEQUENCE_SOURCE}"/frame_*.png "${tmp_dir}/${THEME_NAME}/images/active/"
 cp "${STATIC_SOURCE}"/frame_*.png "${tmp_dir}/${THEME_NAME}/images/static/"
+cp "${SHUTOFF_SOURCE}"/frame_*.png "${tmp_dir}/${THEME_NAME}/images/tv_shutoff/"
 
 last_frame="$(find "${tmp_dir}/${THEME_NAME}/images/active" -name 'frame_*.png' | sort | tail -n 1)"
 for index in $(seq 1 11); do
@@ -65,6 +74,7 @@ python3 - \
   "${MODE}" \
   "${ACTIVE_TICKS_PER_FRAME}" \
   "${STATIC_TICKS_PER_FRAME}" \
+  "${SHUTOFF_TICKS_PER_FRAME}" \
   "${tmp_dir}/${THEME_NAME}" \
   > "${tmp_dir}/${THEME_NAME}/popbuster.script" <<'PY'
 from __future__ import annotations
@@ -75,15 +85,19 @@ import sys
 mode = sys.argv[1]
 active_ticks_per_frame = int(sys.argv[2])
 static_ticks_per_frame = int(sys.argv[3])
-theme_dir = Path(sys.argv[4])
+shutoff_ticks_per_frame = int(sys.argv[4])
+theme_dir = Path(sys.argv[5])
 
 active_frames = sorted((theme_dir / "images" / "active").glob("frame_*.png"))
 static_frames = sorted((theme_dir / "images" / "static").glob("frame_*.png"))
+shutoff_frames = sorted((theme_dir / "images" / "tv_shutoff").glob("frame_*.png"))
 
 if not active_frames:
     raise SystemExit("No active splash frames found")
 if not static_frames:
     raise SystemExit("No static splash frames found")
+if not shutoff_frames:
+    raise SystemExit("No TV shutoff frames found")
 
 
 def rel(path: Path) -> str:
@@ -149,9 +163,12 @@ def emit_animated_script() -> str:
     lines.append("")
     lines.extend(emit_frame_loads("static_frame", static_frames))
     lines.append("")
+    lines.extend(emit_frame_loads("shutoff_frame", shutoff_frames))
+    lines.append("")
     lines.extend(emit_center_function())
     lines.extend(emit_setter("set_active_frame", "active_frame", active_frames))
     lines.extend(emit_setter("set_static_frame", "static_frame", static_frames))
+    lines.extend(emit_setter("set_shutoff_frame", "shutoff_frame", shutoff_frames))
     lines.extend(
         [
             "splash_sprite = Sprite(active_frame_0);",
@@ -161,41 +178,61 @@ def emit_animated_script() -> str:
             "frame_tick = 0;",
             "active_index = 0;",
             "static_index = 0;",
-            "active_done = 0;",
+            "shutoff_index = 0;",
+            "phase = 0;",
             f"active_count = {len(active_frames)};",
             f"static_count = {len(static_frames)};",
+            f"shutoff_count = {len(shutoff_frames)};",
             f"active_ticks_per_frame = {active_ticks_per_frame};",
             f"static_ticks_per_frame = {static_ticks_per_frame};",
+            f"shutoff_ticks_per_frame = {shutoff_ticks_per_frame};",
             "",
             "fun refresh_callback() {",
             "  frame_tick++;",
             "",
-            "  if (active_done == 0) {",
+            "  if (phase == 0) {",
             "    if (frame_tick >= active_ticks_per_frame) {",
             "      frame_tick = 0;",
             "      active_index++;",
             "",
             "      if (active_index >= active_count) {",
-            "        active_done = 1;",
-            "        active_index = active_count - 1;",
+            "        phase = 1;",
             "        static_index = 0;",
             "        set_static_frame(static_index);",
             "      }",
             "",
-            "      if (active_done == 0) {",
+            "      if (phase == 0) {",
             "        set_active_frame(active_index);",
             "      }",
             "    }",
             "  }",
             "",
-            "  if (active_done == 1) {",
+            "  if (phase == 1) {",
             "    if (frame_tick >= static_ticks_per_frame) {",
             "      frame_tick = 0;",
             "      static_index++;",
             "      if (static_index >= static_count) {",
-            "        static_index = 0;",
+            "        phase = 2;",
+            "        shutoff_index = 0;",
+            "        set_shutoff_frame(shutoff_index);",
             "      }",
-            "      set_static_frame(static_index);",
+            "      if (phase == 1) {",
+            "        set_static_frame(static_index);",
+            "      }",
+            "    }",
+            "  }",
+            "",
+            "  if (phase == 2) {",
+            "    if (frame_tick >= shutoff_ticks_per_frame) {",
+            "      frame_tick = 0;",
+            "      shutoff_index++;",
+            "      if (shutoff_index >= shutoff_count) {",
+            "        phase = 3;",
+            "        splash_sprite.SetOpacity(0);",
+            "      }",
+            "      if (phase == 2) {",
+            "        set_shutoff_frame(shutoff_index);",
+            "      }",
             "    }",
             "  }",
             "",
@@ -225,8 +262,8 @@ Installed Plymouth theme '${THEME_NAME}' using sequence '${SEQUENCE}' in '${MODE
 Reboot to test it:
   sudo reboot
 
-To test animated mode:
-  POPBUSTER_SPLASH_MODE=animated scripts/install-pi-plymouth
+To install a still-frame fallback:
+  POPBUSTER_SPLASH_MODE=static scripts/install-pi-plymouth
 
 To install the other bundled sequence:
   POPBUSTER_SPLASH_SEQUENCE=antenna_fixing scripts/install-pi-plymouth

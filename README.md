@@ -733,13 +733,13 @@ This is the shared working list for Popbuster. Keep it practical and revise it w
 
 ### Near-Term Playability
 
-- [ ] Test the current Pi build with real synced home-video clips.
+- [x] Test the current Pi build with real synced home-video clips.
 - [ ] Tune the menu flow after using it on the 4.3-inch display.
 - [ ] Decide whether the main menu order should remain `Tapes`, `Video filters`, `Settings`.
 - [ ] Add clearer now-playing status: clip title, tape/filter title, and position in queue.
-- [ ] Add on-screen pause state or a subtle paused indicator.
-- [ ] Decide whether `Left` should restart/previous or always previous.
-- [ ] Decide whether `Space` from `INSERT TAPE` should shuffle all videos, play the first tape, or open `Tapes`.
+- [x] Add on-screen pause state or a subtle paused indicator.
+- [x] Use `Left` tap for restart/previous, with hold for backward scrubbing.
+- [x] Use `Space`/`Primary` at `INSERT TAPE` to open the main menu; keep shuffle as an explicit menu item.
 
 ### Tape And Filter UX
 
@@ -753,15 +753,15 @@ This is the shared working list for Popbuster. Keep it practical and revise it w
 
 - [ ] Add optional commercial insertion between clips when `commercials_enabled` is on.
 - [ ] Decide where commercials live in metadata and whether they can be filtered or tape-specific.
-- [ ] Add support for a PHV bumper before a tape/filter queue without replaying it between every clip.
-- [ ] Decide whether resume applies per clip only, per queue, or both.
+- [x] Add support for a PHV bumper before a tape/filter queue without replaying it between every clip.
+- [x] Use per-clip resume positions.
 - [ ] Add a clean end-of-queue screen instead of dropping directly to `INSERT TAPE`.
 
 ### Capture And Catalog Workflow
 
 - [ ] Keep clipping and cataloging VHS captures into `assets/library/videos.yml`.
 - [ ] Add a helper to create `~/Desktop/home videos/<tape_id>/` with starter CSV/tape metadata.
-- [ ] Decide final conventions for `unknown` vs `miscellaneous` people, places, occasions, and dates.
+- [x] Establish `unknown` and `miscellaneous` metadata conventions for places and occasions.
 - [ ] Add enough curated metadata to make People, Places, Occasion, Year, and Pets filters feel worthwhile.
 - [ ] Decide whether real home-video files remain ignored in Git long term or move to a separate package/storage workflow.
 
@@ -777,13 +777,13 @@ This is the shared working list for Popbuster. Keep it practical and revise it w
 
 ### Hardware Integration
 
-- [ ] Choose the first RFID/NFC reader and define the adapter interface.
+- [x] Use an RC522 reader behind the hardware-neutral tape adapter interface.
 - [ ] Decide the RFID payload format to write onto tapes.
-- [ ] Map the final button/remote actions to controller commands.
+- [x] Map the current five-button remote actions to controller commands.
 - [ ] Add GPIO button support behind the existing input interface.
 - [ ] Add microswitch support for tape fully-inserted detection.
 - [ ] Add status LED behavior for booting, idle, loading, playing, error, and update states.
-- [ ] Decide internal audio hardware and how the app should route/control audio on the Pi.
+- [x] Use a MAX98357A I2S amp with a PipeWire-selected internal speaker sink.
 
 ### Update And Package Delivery
 

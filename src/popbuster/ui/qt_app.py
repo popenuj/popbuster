@@ -541,8 +541,8 @@ class DesktopApp:
         self.seek_repeat_timer.timeout.connect(self._scrub_once)
 
         self.rfid_reader: RC522TapeReader | None = None
-        self.present_rfid_payload: str | None = None
-        self.handled_rfid_payload: str | None = None
+        self.present_rfid_uid: str | None = None
+        self.handled_rfid_uid: str | None = None
         self.rfid_timer = QTimer()
         self.rfid_timer.setInterval(250)
         self.rfid_timer.timeout.connect(self._poll_rfid)
@@ -699,7 +699,7 @@ class DesktopApp:
         if self.rfid_reader is None:
             return
         try:
-            payload = self.rfid_reader.read_payload()
+            tag = self.rfid_reader.read_tag()
         except OSError as error:
             print(f"popbuster: RFID read failed ({error})", flush=True)
             self.rfid_timer.stop()
@@ -707,23 +707,23 @@ class DesktopApp:
             self.rfid_reader = None
             return
 
-        if payload is None:
-            self.present_rfid_payload = None
-            self.handled_rfid_payload = None
+        if tag is None:
+            self.present_rfid_uid = None
+            self.handled_rfid_uid = None
             return
 
-        if payload != self.present_rfid_payload:
-            self.present_rfid_payload = payload
-            print(f"popbuster: RFID tape presented ({payload!r})", flush=True)
+        if tag.uid != self.present_rfid_uid:
+            self.present_rfid_uid = tag.uid
+            print(f"popbuster: RFID tape presented (UID {tag.uid})", flush=True)
 
         if (
-            payload == self.handled_rfid_payload
+            tag.uid == self.handled_rfid_uid
             or self.controller.state not in {ApplianceState.IDLE, ApplianceState.ERROR}
         ):
             return
 
-        self.handled_rfid_payload = payload
-        self.controller.insert_rfid_payload(payload)
+        self.handled_rfid_uid = tag.uid
+        self.controller.insert_rfid_tag(tag.uid, tag.payload)
         if self.controller.state == ApplianceState.BUMPER:
             self.bumper_timer.start()
 

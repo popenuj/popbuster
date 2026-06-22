@@ -1,12 +1,14 @@
-"""RC522 reader adapter for provisioned MIFARE Classic Popbuster test tapes.
+"""RC522 reader adapter for UID-based Popbuster tapes.
 
-The application sees only a short payload such as ``PB1:TEST``. SPI framing,
-MIFARE authentication, and the temporary block-4 storage choice stay here.
+Every supported tag provides a UID. MIFARE Classic fobs can additionally carry
+a legacy test payload in block 4, but normal appliance operation needs no tag
+writes or tag-family-specific memory access.
 """
 
 from __future__ import annotations
 
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 import site
@@ -48,6 +50,12 @@ MIFARE_DEFAULT_KEY = [0xFF] * 6
 
 class RC522Unavailable(RuntimeError):
     """The optional Pi reader cannot be used on this machine."""
+
+
+@dataclass(frozen=True)
+class RC522Tag:
+    uid: str
+    payload: str | None = None
 
 
 class RC522:
@@ -183,7 +191,7 @@ class RC522:
 
 
 class RC522TapeReader:
-    """Reads a Popbuster payload from MIFARE Classic block 4 when a fob is present."""
+    """Reads a physical tag UID, plus an optional legacy MIFARE Classic payload."""
 
     def __init__(self) -> None:
         self.reader = RC522()
@@ -196,22 +204,26 @@ class RC522TapeReader:
     def close(self) -> None:
         self.reader.close()
 
-    def read_payload(self) -> str | None:
+    def read_tag(self) -> RC522Tag | None:
         if not self.reader.request():
             return None
         uid = self.reader.uid()
-        if uid is None or self.reader.select(uid) not in {0x08, 0x09, 0x18}:
+        if uid is None:
             return None
+        uid_text = ":".join(f"{value:02X}" for value in uid)
+        sak = self.reader.select(uid)
+        if sak not in {0x08, 0x09, 0x18}:
+            return RC522Tag(uid=uid_text)
         if not self.reader.authenticate(4, uid):
-            return None
+            return RC522Tag(uid=uid_text)
         try:
             block = self.reader.read_block(4)
         finally:
             self.reader.stop_crypto()
         if block is None:
-            return None
+            return RC522Tag(uid=uid_text)
         payload = bytes(block).rstrip(b"\0").decode("utf-8", errors="replace").strip()
-        return payload or None
+        return RC522Tag(uid=uid_text, payload=payload or None)
 
 
 def rc522_available() -> bool:

@@ -40,6 +40,7 @@ class TapeDefinition:
     id: str
     title: str
     filters: dict[str, tuple[Any, ...]]
+    rfid_uid: str | None = None
     rfid_payload: str | None = None
 
 
@@ -96,6 +97,7 @@ class TapeCatalog:
                 id=str(raw_tape["id"]),
                 title=str(raw_tape["title"]),
                 filters=_normalize_filters(raw_tape.get("filters", {})),
+                rfid_uid=_normalize_rfid_uid(_optional_string(raw_tape.get("rfid_uid"))),
                 rfid_payload=_optional_string(raw_tape.get("rfid_payload")),
             )
             for raw_tape in raw_tapes
@@ -122,6 +124,14 @@ class TapeCatalog:
         """Resolve an intentionally provisioned physical-tag payload to a tape."""
         for tape_definition in self._tape_definitions.values():
             if tape_definition.rfid_payload == payload:
+                return tape_definition.id
+        return None
+
+    def tape_id_for_rfid_uid(self, uid: str) -> str | None:
+        """Resolve an unmodified physical tag by its normalized hardware UID."""
+        normalized_uid = _normalize_rfid_uid(uid)
+        for tape_definition in self._tape_definitions.values():
+            if tape_definition.rfid_uid == normalized_uid:
                 return tape_definition.id
         return None
 
@@ -297,3 +307,9 @@ def _optional_string(value: Any) -> str | None:
     if value is None:
         return None
     return str(value)
+
+
+def _normalize_rfid_uid(uid: str | None) -> str | None:
+    if uid is None:
+        return None
+    return ":".join(part.strip().upper() for part in uid.split(":"))

@@ -26,6 +26,7 @@ from popbuster.catalog import FILTER_FIELDS, TapeCatalog
 ID_PATTERN = re.compile(r"^[a-z0-9_]+$")
 DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 DURATION_PATTERN = re.compile(r"^\d{2}:\d{2}:\d{2}$")
+RFID_UID_PATTERN = re.compile(r"^[0-9A-F]{2}(?::[0-9A-F]{2})+$")
 REFERENCE_FIELDS = {
     "people": "people.yml",
     "locations": "locations.yml",
@@ -155,6 +156,8 @@ def validate_tape_records(raw_tapes: list[dict[str, Any]], errors: list[str]) ->
     add_duplicate_errors("tape", ids, errors)
     rfid_payloads = [str(tape.get("rfid_payload", "")) for tape in raw_tapes]
     add_duplicate_errors("RFID payload", rfid_payloads, errors)
+    rfid_uids = [str(tape.get("rfid_uid", "")).upper() for tape in raw_tapes]
+    add_duplicate_errors("RFID UID", rfid_uids, errors)
 
     for index, tape in enumerate(raw_tapes, start=1):
         label = str(tape.get("id") or f"tape #{index}")
@@ -169,6 +172,11 @@ def validate_tape_records(raw_tapes: list[dict[str, Any]], errors: list[str]) ->
         rfid_payload = tape.get("rfid_payload")
         if rfid_payload is not None and (not isinstance(rfid_payload, str) or not rfid_payload.strip()):
             errors.append(f"{label}: rfid_payload must be a non-empty string")
+
+        rfid_uid = tape.get("rfid_uid")
+        if rfid_uid is not None:
+            if not isinstance(rfid_uid, str) or not RFID_UID_PATTERN.match(rfid_uid):
+                errors.append(f"{label}: rfid_uid must use uppercase hex bytes separated by colons")
 
         filters = tape.get("filters")
         if filters is None:

@@ -100,13 +100,25 @@ class PopbusterController:
         self._start_queue(queue, self.catalog.title_for_tape(tape_id))
 
     def insert_rfid_payload(self, payload: str) -> None:
-        """Insert a configured tape without exposing RFID details to the UI."""
+        """Insert a configured legacy payload-based test tape."""
         tape_id = self.catalog.tape_id_for_rfid_payload(payload)
         if tape_id is None:
             if self.state in {ApplianceState.IDLE, ApplianceState.ERROR}:
                 self._error("UNKNOWN TAPE")
             return
         print(f"popbuster: recognized RFID payload {payload!r} as {tape_id}", flush=True)
+        self.insert_tape(tape_id)
+
+    def insert_rfid_tag(self, uid: str, payload: str | None = None) -> None:
+        """Insert a configured physical tag, preferring its immutable UID."""
+        tape_id = self.catalog.tape_id_for_rfid_uid(uid)
+        if tape_id is None and payload is not None:
+            tape_id = self.catalog.tape_id_for_rfid_payload(payload)
+        if tape_id is None:
+            if self.state in {ApplianceState.IDLE, ApplianceState.ERROR}:
+                self._error("UNKNOWN TAPE")
+            return
+        print(f"popbuster: recognized RFID UID {uid!r} as {tape_id}", flush=True)
         self.insert_tape(tape_id)
 
     def start_shuffle_playback(self) -> None:

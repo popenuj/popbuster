@@ -515,11 +515,13 @@ Curated tapes use filters over `videos.yml`:
 tapes:
   - id: christmas
     title: Christmas Tape
-    rfid_payload: popbuster:tape:christmas
+    rfid_uid: 88:04:79:E9
     filters:
       media_type: [home_video]
       occasions: [christmas]
 ```
+
+`rfid_uid` is the preferred way to connect an unmodified physical tag to a tape. Read it with `sudo scripts/probe-rc522`, then add the printed UID to the tape definition. `rfid_payload` remains supported for the original MIFARE Classic test fob, but Popbuster does not need to write data to normal tape tags.
 
 After editing the library, validate it from the project root:
 
@@ -705,7 +707,7 @@ scripts/install-pi-rc522
 sudo reboot
 ```
 
-The application detects `/dev/spidev0.0` automatically. macOS development remains unchanged when no reader is present. A presented payload is only acted on once; remove the fob before presenting it again. This is intentionally a MIFARE Classic proof-of-concept. The forthcoming NTAG215 stickers will use a separate NFC Type 2/NDEF adapter while retaining the same logical Popbuster payload-to-tape mapping.
+The application detects `/dev/spidev0.0` automatically. macOS development remains unchanged when no reader is present. A presented tag is only acted on once; remove it before presenting it again. Popbuster checks an immutable `rfid_uid` first, then falls back to the fob's legacy `rfid_payload`, so the small tape stickers need no writes or separate NFC adapter.
 
 ### MAX98357A Internal Audio
 

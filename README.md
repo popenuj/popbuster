@@ -674,6 +674,14 @@ sudo scripts/probe-rc522
 
 The probe reports the RC522 version register, UID, and tag type. It assumes `/dev/spidev0.0` and reset GPIO25. Override either with `--bus`, `--device`, or `--reset-pin` when experimenting with different wiring.
 
+For a distance or placement test, keep the reader running with timestamped output:
+
+```bash
+sudo scripts/probe-rc522 --watch
+```
+
+It reports each successful scan every 0.25 seconds while a tag is in range. Use `--interval 0.5` for fewer repeated readings, and press `Ctrl+C` to stop.
+
 The included fob identifies as a MIFARE Classic-compatible tag. To write a short, explicit test payload to safe data block `4`, first confirm its UID with the read-only probe, then use the UID as a guard:
 
 ```sh

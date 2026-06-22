@@ -9,6 +9,7 @@ hold the RC522 reset pin high.
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
 import subprocess
 import sys
 import time
@@ -219,6 +220,17 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--write-payload", help="UTF-8 payload to write to one 16-byte MIFARE data block")
     parser.add_argument("--confirm-write", action="store_true", help="Required with --write-payload")
     parser.add_argument("--expected-uid", help="Abort unless the presented UID matches, e.g. 03:4B:7C:00")
+    parser.add_argument(
+        "--watch",
+        action="store_true",
+        help="Keep scanning and print a timestamped line for every successful read",
+    )
+    parser.add_argument(
+        "--interval",
+        type=float,
+        default=0.25,
+        help="Seconds between reported reads in --watch mode (default: 0.25)",
+    )
     return parser.parse_args()
 
 
@@ -242,6 +254,12 @@ def main() -> int:
         return 2
     if args.confirm_write and not args.write_payload:
         print("--confirm-write requires --write-payload.", file=sys.stderr)
+        return 2
+    if args.watch and args.write_payload:
+        print("--watch is read-only and cannot be combined with --write-payload.", file=sys.stderr)
+        return 2
+    if args.interval <= 0:
+        print("--interval must be greater than zero.", file=sys.stderr)
         return 2
     if args.write_payload:
         try:
@@ -267,9 +285,12 @@ def main() -> int:
             print("Reader did not respond. Check SPI0 wiring, power, ground, and RST.", file=sys.stderr)
             return 1
 
-        print("Present one tag or fob to the reader...")
+        if args.watch:
+            print("Watching for tags. Press CTRL-C to stop.")
+        else:
+            print("Present one tag or fob to the reader...")
         deadline = time.monotonic() + args.timeout
-        while time.monotonic() < deadline:
+        while args.watch or time.monotonic() < deadline:
             atqa = reader.request()
             if atqa is None:
                 time.sleep(0.05)
@@ -279,19 +300,39 @@ def main() -> int:
                 print("Tag detected, but its UID could not be read. Try holding it steady.")
                 time.sleep(0.2)
                 continue
-            print(f"Tag UID: {':'.join(f'{value:02X}' for value in uid)}")
             uid_text = ":".join(f"{value:02X}" for value in uid)
+            if args.watch:
+                timestamp = datetime.now().strftime("%H:%M:%S.%f")[:-3]
+                print(
+                    f"[{timestamp}] UID={uid_text} "
+                    f"ATQA={':'.join(f'{value:02X}' for value in atqa)}",
+                    flush=True,
+                )
+            else:
+                print(f"Tag UID: {uid_text}")
             if args.expected_uid and uid_text.upper() != args.expected_uid.upper():
                 print(f"Expected UID {args.expected_uid}, refusing tag {uid_text}.", file=sys.stderr)
+                if args.watch:
+                    time.sleep(args.interval)
+                    continue
                 return 2
-            print(f"ATQA: {':'.join(f'{value:02X}' for value in atqa)}")
             sak = reader.select(uid)
             if sak is None:
                 print("Tag UID read, but tag type selection failed.")
+                if args.watch:
+                    time.sleep(args.interval)
+                    continue
                 return 1
-            print(f"SAK: 0x{sak:02X} ({SAK_TYPES.get(sak, 'unknown tag type')})")
+            if args.watch:
+                print(f"            SAK=0x{sak:02X} ({SAK_TYPES.get(sak, 'unknown tag type')})", flush=True)
+            else:
+                print(f"ATQA: {':'.join(f'{value:02X}' for value in atqa)}")
+                print(f"SAK: 0x{sak:02X} ({SAK_TYPES.get(sak, 'unknown tag type')})")
 
             if not args.write_payload:
+                if args.watch:
+                    time.sleep(args.interval)
+                    continue
                 return 0
             if sak not in {0x08, 0x09, 0x18}:
                 print("This provisioning mode supports MIFARE Classic-style tags only.", file=sys.stderr)
@@ -319,8 +360,15 @@ def main() -> int:
             finally:
                 reader.stop_crypto()
 
-        print("No tag detected before timeout.", file=sys.stderr)
-        return 1
+        if not args.watch:
+            print("No tag detected before timeout.", file=sys.stderr)
+            return 1
+        return 0
+    except KeyboardInterrupt:
+        if args.watch:
+            print("\nStopped watching for tags.")
+            return 0
+        raise
     finally:
         reader.close()
 

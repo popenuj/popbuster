@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+from html import escape
 import sys
 import os
 from pathlib import Path
@@ -39,6 +40,8 @@ CONFIG_PATH = STATE_DIR / "config.json"
 APP_FONT_FAMILY = "Menlo"
 DSI_SIZE = (800, 480)
 MENU_VISIBLE_ROWS = 8
+HOME_VISIBLE_ROWS = 14
+TRUE_ENV_VALUES = {"1", "true", "yes", "on"}
 
 
 def format_position(position_ms: int) -> str:
@@ -125,18 +128,31 @@ class OutputWindow(KeyWindow):
         self.volume_overlay = QLabel(self.stack, alignment=Qt.AlignmentFlag.AlignCenter)
         self.volume_overlay.setFont(appliance_font(13))
         self.volume_overlay.setStyleSheet(
-            "background: #000; color: #8eb6ff; border: 1px solid #8eb6ff; padding: 4px 10px;"
+            "background: #000; color: #150df7; border: 1px solid #150df7; padding: 4px 10px;"
         )
         self.volume_overlay.setWordWrap(True)
         self.playback_overlay_expanded = False
         self.volume_overlay.hide()
 
     def show_message(self, text: str, blue: bool = False) -> None:
-        color = "#8eb6ff" if blue else "#f7f7f7"
+        color = "#150df7" if blue else "#f7f7f7"
+        self.message.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.message.setFont(appliance_font(20 if self.appliance_layout else 24))
         self.message.setStyleSheet(
             f"background: #000; color: {color}; padding: {self.message_padding}px;"
         )
         self.message.setText(text)
+        self.stack.setCurrentWidget(self.message)
+
+    def show_home_menu(self, html: str) -> None:
+        self.message.setAlignment(
+            Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft
+        )
+        self.message.setFont(appliance_font(12 if self.appliance_layout else 14))
+        self.message.setStyleSheet(
+            f"background: #000; color: #f7f7f7; padding: {self.message_padding}px;"
+        )
+        self.message.setText(html)
         self.stack.setCurrentWidget(self.message)
 
     def show_video(self) -> None:
@@ -224,7 +240,7 @@ class InternalWindow(KeyWindow):
         self.setCentralWidget(root)
 
     def show_status(self, text: str, blue: bool = False) -> None:
-        color = "#8eb6ff" if blue else "#f7f7f7"
+        color = "#150df7" if blue else "#f7f7f7"
         self.logo.setStyleSheet(f"background: #000; color: {color}; padding: 20px;")
         self.logo.setText(text)
         self.stack.setCurrentWidget(self.logo)
@@ -335,7 +351,9 @@ class QtDisplayVideoAdapter:
         self.internal.show_status(message)
 
     def show_home_menu(self, view: HomeMenuView) -> None:
-        self.show_status(self._home_menu_text(view))
+        self._clear_playback_feedback()
+        self.output.show_home_menu(self._home_menu_html(view))
+        self.internal.show_status(self._home_menu_summary(view))
 
     def show_main_menu(self, items: tuple[str, ...], selected_index: int) -> None:
         self.show_status(
@@ -433,6 +451,136 @@ class QtDisplayVideoAdapter:
             rows.append(f"{left:<{width}} {right}")
         return "\n".join(rows)
 
+    def _home_menu_html(self, view: HomeMenuView) -> str:
+        left_rows = self._visible_menu_rows(
+            view.left_rows,
+            view.left_selected_index,
+            focused=view.focused_column == "left",
+        )
+        right_rows = self._visible_menu_rows(
+            view.right_rows,
+            view.right_selected_index,
+            focused=view.focused_column == "right",
+        )
+        left_html = "".join(
+            self._home_left_row_html(row)
+            for row in left_rows
+        )
+        right_html = "".join(
+            self._home_tape_label_html(row, self._image_for_visible_row(row, view))
+            for row in right_rows
+        )
+        return f"""
+        <html>
+          <body style="background:#000; color:#f7f7f7;">
+            <table width="100%" cellspacing="0" cellpadding="0">
+              <tr>
+                <td width="36%" valign="top" style="padding-right:18px;">
+                  <div style="font-size:16pt; color:#150df7;">POPBUSTER</div>
+                  <div style="font-size:9pt; color:#777; margin-bottom:10px;">HOME VIDEO</div>
+                  {left_html}
+                </td>
+                <td width="64%" valign="top">
+                  <div style="font-size:14pt; color:#150df7; margin-bottom:10px;">{escape(view.right_title).upper()}</div>
+                  {right_html}
+                </td>
+              </tr>
+            </table>
+          </body>
+        </html>
+        """
+
+    def _home_left_row_html(self, row: str) -> str:
+        selected = row.startswith(">")
+        label = row[1:].strip() if selected else row.strip()
+        if label == "...":
+            color = "#777"
+            prefix = ""
+        elif label.startswith("v ") or label.startswith("> "):
+            color = "#150df7"
+            prefix = ""
+        elif label.startswith("+ More"):
+            color = "#f7f7f7"
+            prefix = ""
+        elif label.startswith("[x]"):
+            color = "#f7f7f7"
+            prefix = ""
+            label = "■ " + label[3:].strip()
+        elif label.startswith("[ ]"):
+            color = "#a8a8a8"
+            prefix = ""
+            label = "□ " + label[3:].strip()
+        else:
+            color = "#f7f7f7"
+            prefix = ""
+        background = "#153f8a" if selected else "#000"
+        border = "1px solid #150df7" if selected else "1px solid #000"
+        return (
+            f'<div style="background:{background}; border:{border}; color:{color}; '
+            f'padding:4px 8px; margin:2px 0;">{prefix}{escape(label)}</div>'
+        )
+
+    def _home_tape_label_html(self, row: str, image_path: str | None) -> str:
+        selected = row.startswith(">")
+        label = row[1:].strip() if selected else row.strip()
+        if label == "...":
+            return '<div style="color:#777; padding:4px 10px;">...</div>'
+        background = "#000"
+        color = "#f7f7f7"
+        subtitle_color = "#777"
+        accent = "#1f6dff" if selected else "#000"
+        border = "#150df7" if selected else "#444"
+        title_color = "#150df7" if selected else color
+        title = escape(label)
+        if image_path is not None:
+            image = escape(image_path)
+            return f"""
+            <table width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:8px; background:#000;">
+              <tr>
+                <td width="7" style="background:{accent};"></td>
+                <td style="background:#000; padding-left:7px;">
+                  <img src="{image}" width="450" />
+                </td>
+              </tr>
+            </table>
+            """
+        return f"""
+        <table width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:8px; background:#000;">
+          <tr>
+            <td width="7" style="background:{accent};"></td>
+            <td style="background:{background}; color:{color}; border:1px solid {border}; padding:11px 12px;">
+              <div style="font-size:13pt; color:{title_color};">{title}</div>
+              <div style="font-size:8pt; color:{subtitle_color};">POPBUSTER HOME VIDEO</div>
+            </td>
+          </tr>
+        </table>
+        """
+
+    def _image_for_visible_row(self, row: str, view: HomeMenuView) -> str | None:
+        label = row[1:].strip() if row.startswith(">") else row.strip()
+        if label == "...":
+            return None
+        labels = tuple(str(item) for item in view.right_rows)
+        try:
+            source_index = labels.index(label)
+        except ValueError:
+            return None
+        if source_index >= len(view.right_image_paths):
+            return None
+        return view.right_image_paths[source_index]
+
+    def _home_menu_summary(self, view: HomeMenuView) -> str:
+        rows = view.right_rows if view.focused_column == "right" else view.left_rows
+        selected_index = (
+            view.right_selected_index
+            if view.focused_column == "right"
+            else view.left_selected_index
+        )
+        if not rows:
+            return "POPBUSTER"
+        selected_index = min(max(0, selected_index), len(rows) - 1)
+        return f"POPBUSTER\n{rows[selected_index]}"
+
     def _visible_menu_rows(
         self,
         items: tuple[str, ...],
@@ -444,10 +592,11 @@ class QtDisplayVideoAdapter:
             return ["  No items found"]
 
         selected_index = min(max(0, selected_index), len(items) - 1)
-        half_window = MENU_VISIBLE_ROWS // 2
+        visible_rows = HOME_VISIBLE_ROWS
+        half_window = visible_rows // 2
         start = max(0, selected_index - half_window)
-        end = min(len(items), start + MENU_VISIBLE_ROWS)
-        start = max(0, end - MENU_VISIBLE_ROWS)
+        end = min(len(items), start + visible_rows)
+        start = max(0, end - visible_rows)
 
         rows: list[str] = []
         if start > 0:
@@ -540,11 +689,20 @@ class QtDisplayVideoAdapter:
 
 
 class DesktopApp:
-    def __init__(self, *, fullscreen: bool = False, single_display: bool = False) -> None:
+    def __init__(
+        self,
+        *,
+        fullscreen: bool = False,
+        single_display: bool = False,
+        skip_startup: bool = False,
+        open_menu: bool = False,
+    ) -> None:
         self.qt = QApplication(sys.argv)
         register_application_fonts()
         self.fullscreen = fullscreen
         self.single_display = single_display
+        self.skip_startup = skip_startup
+        self.open_menu_on_start = open_menu
         self.blank_cursor = fullscreen_cursor()
         if self.fullscreen:
             self.qt.setOverrideCursor(self.blank_cursor)
@@ -608,7 +766,8 @@ class DesktopApp:
         self.internal.key_release_handler = self._handle_key_release
 
     def run(self) -> int:
-        self._show_startup_static()
+        if not self.skip_startup:
+            self._show_startup_static()
         if self.fullscreen:
             self._hide_cursor()
             self.output.showFullScreen()
@@ -618,7 +777,10 @@ class DesktopApp:
         if not self.single_display:
             self.internal.show()
         self._start_rfid_reader()
-        QTimer.singleShot(250, self._start_app_intro)
+        if self.skip_startup:
+            QTimer.singleShot(50, self._finish_startup_skip)
+        else:
+            QTimer.singleShot(250, self._start_app_intro)
         return self.qt.exec()
 
     def _show_startup_static(self) -> None:
@@ -650,6 +812,16 @@ class DesktopApp:
         self.adapter.load(APP_START_VIDEO_PATH)
         self.adapter.play()
 
+    def _finish_startup_skip(self) -> None:
+        self.playing_app_start_video = False
+        self.adapter.stop()
+        self.boot_timer.stop()
+        self.controller.state = ApplianceState.IDLE
+        if self.open_menu_on_start:
+            self.controller.open_menu()
+        else:
+            self.controller.display.show_idle()
+
     def _start_boot_sequence(self) -> None:
         self.playing_app_start_video = False
         self.adapter.stop()
@@ -661,6 +833,7 @@ class DesktopApp:
             self.boot_index += 1
         else:
             self.boot_timer.stop()
+            self.controller.open_menu()
 
     def _handle_key(self, event: QKeyEvent) -> None:
         if event.isAutoRepeat():
@@ -814,6 +987,16 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Use one display window instead of the mirrored development pair.",
     )
+    parser.add_argument(
+        "--skip-startup",
+        action="store_true",
+        help="Skip startup static, app-start video, and boot messages.",
+    )
+    parser.add_argument(
+        "--open-menu",
+        action="store_true",
+        help="Open the home menu immediately after startup.",
+    )
     return parser.parse_args(argv)
 
 
@@ -823,7 +1006,15 @@ def load_catalog() -> TapeCatalog:
 
 def run(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    skip_startup = args.skip_startup or _env_enabled("POPBUSTER_SKIP_STARTUP")
+    open_menu = args.open_menu or _env_enabled("POPBUSTER_OPEN_MENU")
     return DesktopApp(
         fullscreen=args.fullscreen,
         single_display=args.single_display,
+        skip_startup=skip_startup,
+        open_menu=open_menu,
     ).run()
+
+
+def _env_enabled(name: str) -> bool:
+    return os.environ.get(name, "").strip().lower() in TRUE_ENV_VALUES

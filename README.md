@@ -559,7 +559,17 @@ Validation fails on duplicate IDs, missing video files, bad people/location/occa
 
 ## Video
 
-For current development, the simulated DSI and HDMI windows mirror the same feed. At application startup, Popbuster plays `assets/videos/app_start.mp4` before the text boot/loading sequence when the opening jingle setting is on. If that file is missing or the setting is off, the app skips directly to the text boot sequence.
+For current development, the simulated DSI and HDMI windows mirror the same feed. At application startup, Popbuster plays `assets/videos/app_start.mp4` before the text boot/loading sequence when the opening jingle setting is on. If that file is missing or the setting is off, the app skips directly to the text boot sequence. After the text boot sequence, Popbuster opens the home menu instead of waiting on the old `INSERT TAPE` screen.
+
+For UI iteration, skip the appliance startup sequence and open the home menu immediately:
+
+```bash
+python -m popbuster --skip-startup --open-menu
+```
+
+The same behavior can be enabled with `POPBUSTER_SKIP_STARTUP=1` and `POPBUSTER_OPEN_MENU=1`, which is useful for temporary Pi run scripts without changing persisted appliance settings.
+
+Source-tape labels can use image art from `assets/images/<tape_id>.jpg`. When no image exists, Popbuster falls back to a generated text label.
 
 Pi playback is most reliable with 800x480 H.264 MP4 files. The app decodes videos with QtMultimedia, then renders decoded frames into normal Qt image widgets instead of using `QVideoWidget`; this has been more reliable on the Pi DSI/Wayland path. Normalize generated or captured clips before adding them:
 
@@ -642,7 +652,7 @@ Popbuster is designed around five physical controls: `Up`, `Down`, `Left`, `Righ
 | `Up` / `Down` | Move through the current menu; adjust playback volume in 5% steps while playing or paused |
 | `Left` | Move from the home result column back to filters, close menus, tap to restart/previous clip, or hold to scrub backward during playback |
 | `Right` | Move from home filters to the result column, tap to skip to the next clip, or hold to scrub forward during playback |
-| `Primary` | Open the main menu from `INSERT TAPE`; activate the selected menu row; play/pause during playback. Playback briefly shows the clip and tape/filter title; pause keeps that context with elapsed/total time onscreen |
+| `Primary` | Activate the selected menu row; play/pause during playback. Playback briefly shows the clip and tape/filter title; pause keeps that context with elapsed/total time onscreen |
 | Hold `Primary` | Eject the current tape/queue |
 
 For desktop development, focus either Popbuster window and use:
@@ -657,7 +667,7 @@ For desktop development, focus either Popbuster window and use:
 | `E`, `Backspace`, or `Escape` | Primary-button hold / eject |
 | `Q` | Quit |
 
-`Shuffle` is the first home-menu action rather than a dedicated physical button. The home menu starts with expanded filter categories in this order: People, Places, Occasions, Years, Pets. People and Pets are multi-select; Places, Occasions, and Years are single-select. The right column shows physical/source tapes when no filters are active, a playable virtual tape when filters match videos, and `Clear filters` when there are no matching tapes.
+`Shuffle` is the first home-menu action rather than a dedicated physical button. The home menu starts with semi-expanded filter categories in this order: People, Places, Occasions, Years, Pets. A semi-expanded category shows six values plus `More`; selecting `More` fully expands that category, and selecting the category header collapses or restores it. People and Pets are multi-select; Places, Occasions, and Years are single-select. Multi-select filters are intersections, so selecting John and Gillian shows videos containing both John and Gillian. The right column shows physical/source tapes when no filters are active, a playable virtual tape when filters match videos, and `Clear filters` when there are no matching tapes.
 
 ### Future IR Mapping
 
@@ -795,6 +805,7 @@ This is the shared working list for Popbuster. Keep it practical and revise it w
 
 - [ ] Finalize what physical RFID tapes represent: source VHS tapes, curated filter tapes, special mode tapes, or a mix.
 - [ ] Add curated tape definitions for useful gift-ready collections.
+- [ ] Add an expand affordance to the right of the selected tape/filter that reveals all available tape metadata.
 - [x] Add a UI path for selecting multiple filters before playback.
 - [ ] Add an advanced pause/menu flow for sister-entered metadata: tag missing people, places, occasions, pets, or notes on the current clip.
 - [ ] Add a local-only Memory Assist server for metadata submissions from a phone/laptop on the same Wi-Fi, opened by QR code from the TV.

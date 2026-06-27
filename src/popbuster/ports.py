@@ -23,6 +23,7 @@ class HomeMenuView:
     left_selected_index: int
     right_title: str
     right_rows: tuple[str, ...]
+    right_image_paths: tuple[str | None, ...]
     right_selected_index: int
     focused_column: str
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import random
 from enum import Enum, auto
+from pathlib import Path
 
 from popbuster.catalog import Tape, TapeCatalog
 from popbuster.config import AppConfig, ConfigStore
@@ -43,6 +44,12 @@ HOME_FILTER_ORDER = ("people", "locations", "occasions", "year", "pets")
 MULTI_SELECT_FILTERS = {"people", "pets"}
 HOME_LEFT_COLUMN = "left"
 HOME_RIGHT_COLUMN = "right"
+HOME_CATEGORY_COLLAPSED = "collapsed"
+HOME_CATEGORY_PREVIEW = "preview"
+HOME_CATEGORY_FULL = "full"
+HOME_CATEGORY_PREVIEW_COUNT = 6
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+TAPE_LABEL_IMAGE_DIR = PROJECT_ROOT / "assets" / "images"
 
 
 class PopbusterController:
@@ -77,7 +84,10 @@ class PopbusterController:
         self.home_focused_column = HOME_LEFT_COLUMN
         self.selected_home_left_row = 0
         self.selected_home_right_row = 0
-        self.expanded_home_categories = set(HOME_FILTER_ORDER)
+        self.home_category_modes = {
+            category_id: HOME_CATEGORY_PREVIEW
+            for category_id in HOME_FILTER_ORDER
+        }
         self.active_home_filters: dict[str, tuple[str | int, ...]] = {}
 
     def boot_message(self, index: int) -> bool:
@@ -521,6 +531,7 @@ class PopbusterController:
                 left_selected_index=self.selected_home_left_row,
                 right_title=self._home_right_title(),
                 right_rows=right_rows,
+                right_image_paths=self._home_right_image_paths(),
                 right_selected_index=self.selected_home_right_row,
                 focused_column=self.home_focused_column,
             )
@@ -544,10 +555,13 @@ class PopbusterController:
             self.display.show_settings(self.config, self.selected_setting)
         elif item_type == "category":
             category_id = str(item["category_id"])
-            if category_id in self.expanded_home_categories:
-                self.expanded_home_categories.remove(category_id)
+            if self.home_category_modes.get(category_id) == HOME_CATEGORY_COLLAPSED:
+                self.home_category_modes[category_id] = HOME_CATEGORY_PREVIEW
             else:
-                self.expanded_home_categories.add(category_id)
+                self.home_category_modes[category_id] = HOME_CATEGORY_COLLAPSED
+            self._show_home_menu()
+        elif item_type == "more":
+            self.home_category_modes[str(item["category_id"])] = HOME_CATEGORY_FULL
             self._show_home_menu()
         elif item_type == "value":
             self._toggle_home_filter(str(item["category_id"]), item["value_id"])
@@ -587,8 +601,9 @@ class PopbusterController:
             category = categories.get(category_id)
             if category is None:
                 continue
-            expanded = category_id in self.expanded_home_categories
-            marker = "+" if expanded else "-"
+            mode = self.home_category_modes.get(category_id, HOME_CATEGORY_PREVIEW)
+            expanded = mode != HOME_CATEGORY_COLLAPSED
+            marker = "v" if expanded else ">"
             items.append(
                 {
                     "type": "category",
@@ -597,7 +612,10 @@ class PopbusterController:
                 }
             )
             if expanded:
-                for value in category.values:
+                values = category.values
+                if mode == HOME_CATEGORY_PREVIEW:
+                    values = values[:HOME_CATEGORY_PREVIEW_COUNT]
+                for value in values:
                     selected = value.id in self.active_home_filters.get(category_id, ())
                     checkbox = "[x]" if selected else "[ ]"
                     items.append(
@@ -606,6 +624,15 @@ class PopbusterController:
                             "category_id": category_id,
                             "value_id": value.id,
                             "label": f"  {checkbox} {value.title}",
+                        }
+                    )
+                if mode == HOME_CATEGORY_PREVIEW and len(category.values) > HOME_CATEGORY_PREVIEW_COUNT:
+                    remaining = len(category.values) - HOME_CATEGORY_PREVIEW_COUNT
+                    items.append(
+                        {
+                            "type": "more",
+                            "category_id": category_id,
+                            "label": f"  + More ({remaining})",
                         }
                     )
         items.append({"type": "settings", "label": "Settings"})
@@ -627,6 +654,15 @@ class PopbusterController:
 
         items = self.catalog.tape_menu_items()
         return tuple(f"{item.title} ({item.count})" for item in items)
+
+    def _home_right_image_paths(self) -> tuple[str | None, ...]:
+        if self.active_home_filters:
+            return tuple(None for _ in self._home_right_rows())
+        image_paths: list[str | None] = []
+        for item in self.catalog.tape_menu_items():
+            path = TAPE_LABEL_IMAGE_DIR / f"{item.id}.jpg"
+            image_paths.append(path.as_uri() if path.exists() else None)
+        return tuple(image_paths)
 
     def _toggle_home_filter(self, category_id: str, value_id: object) -> None:
         current = tuple(self.active_home_filters.get(category_id, ()))

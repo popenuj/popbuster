@@ -269,7 +269,7 @@ def _coerce_filter_value(value: Any) -> Any:
 def _matches_filters(tape: Tape, filters: dict[str, tuple[Any, ...]]) -> bool:
     for field_name, wanted_values in filters.items():
         tape_values = set(_field_values(tape, field_name))
-        if not tape_values.intersection(wanted_values):
+        if not set(wanted_values).issubset(tape_values):
             return False
     return True
 

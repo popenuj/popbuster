@@ -777,6 +777,20 @@ This is the shared working list for Popbuster. Keep it practical and revise it w
 - [x] Use `Left` tap for restart/previous, with hold for backward scrubbing.
 - [x] Use `Space`/`Primary` at `INSERT TAPE` to open the main menu; keep shuffle as an explicit menu item.
 
+### Screen Design Inventory
+
+- [x] Design Boot / Startup.
+- [ ] Design Home / Main Menu.
+- [ ] Design Tape Browser.
+- [ ] Design Filter Browser.
+- [ ] Design Playback.
+- [ ] Design Pause / Scrub Overlay.
+- [ ] Design Memory Assist TV Screen.
+- [ ] Design Memory Assist Web UI.
+- [ ] Design Settings.
+- [ ] Design End Of Queue.
+- [ ] Design Error / Support.
+
 ### Tape And Filter UX
 
 - [ ] Finalize what physical RFID tapes represent: source VHS tapes, curated filter tapes, special mode tapes, or a mix.
@@ -813,6 +827,7 @@ This is the shared working list for Popbuster. Keep it practical and revise it w
 - [ ] Add a `scripts/pi-doctor` command to report display, SSH, kiosk, Python, and Popbuster service status.
 - [ ] Keep Plymouth on the stable spinner unless a custom splash becomes reliable.
 - [ ] Revisit app-owned startup polish: static frame/loop, app-start video, then boot messages.
+- [ ] Fix the minor Boot / Startup handoff bug.
 
 ### Hardware Integration
 

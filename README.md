@@ -640,9 +640,9 @@ Popbuster is designed around five physical controls: `Up`, `Down`, `Left`, `Righ
 | Physical control | Appliance behavior |
 | --- | --- |
 | `Up` / `Down` | Move through the current menu; adjust playback volume in 5% steps while playing or paused |
-| `Left` | Back in menus; tap to restart/previous clip, or hold to scrub backward during playback |
-| `Right` | Select in menus; tap to skip to the next clip, or hold to scrub forward during playback |
-| `Primary` | Open the main menu from `INSERT TAPE`; select in menus; play/pause during playback. Playback briefly shows the clip and tape/filter title; pause keeps that context with elapsed/total time onscreen |
+| `Left` | Move from the home result column back to filters, close menus, tap to restart/previous clip, or hold to scrub backward during playback |
+| `Right` | Move from home filters to the result column, tap to skip to the next clip, or hold to scrub forward during playback |
+| `Primary` | Open the main menu from `INSERT TAPE`; activate the selected menu row; play/pause during playback. Playback briefly shows the clip and tape/filter title; pause keeps that context with elapsed/total time onscreen |
 | Hold `Primary` | Eject the current tape/queue |
 
 For desktop development, focus either Popbuster window and use:
@@ -652,12 +652,12 @@ For desktop development, focus either Popbuster window and use:
 | `I` or `1` | Insert the first available tape |
 | `M`, `Space`, or `Return` | Primary button |
 | `Up` / `Down` | Move menu selection; adjust playback volume while playing or paused |
-| `Right` | Enter menu item; play the selected tape/filter; activate `Back` or `Close`; tap next clip or hold to scrub forward with a time indicator during playback; in settings, change selected setting immediately |
-| `Left` | Back out of menu; tap restart/previous clip or hold to scrub backward with a time indicator during playback; in settings, change selected setting immediately |
+| `Right` | Move to the home result column; tap next clip or hold to scrub forward with a time indicator during playback; in settings, change selected setting immediately |
+| `Left` | Move back to home filters or close menus; tap restart/previous clip or hold to scrub backward with a time indicator during playback; in settings, change selected setting immediately |
 | `E`, `Backspace`, or `Escape` | Primary-button hold / eject |
 | `Q` | Quit |
 
-`Shuffle all videos` is an explicit main-menu item rather than a dedicated physical button.
+`Shuffle` is the first home-menu action rather than a dedicated physical button. The home menu starts with expanded filter categories in this order: People, Places, Occasions, Years, Pets. People and Pets are multi-select; Places, Occasions, and Years are single-select. The right column shows physical/source tapes when no filters are active, a playable virtual tape when filters match videos, and `Clear filters` when there are no matching tapes.
 
 ### Future IR Mapping
 
@@ -771,7 +771,7 @@ This is the shared working list for Popbuster. Keep it practical and revise it w
 
 - [x] Test the current Pi build with real synced home-video clips.
 - [ ] Tune the menu flow after using it on the 4.3-inch display.
-- [ ] Decide whether the main menu order should remain `Tapes`, `Video filters`, `Settings`.
+- [x] Replace the older `Tapes`, `Video filters`, `Settings` menu with the new home/filter/result layout.
 - [x] Add clearer now-playing status: clip title, tape/filter title, and position in queue.
 - [x] Add on-screen pause state or a subtle paused indicator.
 - [x] Use `Left` tap for restart/previous, with hold for backward scrubbing.
@@ -780,7 +780,7 @@ This is the shared working list for Popbuster. Keep it practical and revise it w
 ### Screen Design Inventory
 
 - [x] Design Boot / Startup.
-- [ ] Design Home / Main Menu.
+- [x] Design Home / Main Menu.
 - [ ] Design Tape Browser.
 - [ ] Design Filter Browser.
 - [ ] Design Playback.
@@ -795,7 +795,7 @@ This is the shared working list for Popbuster. Keep it practical and revise it w
 
 - [ ] Finalize what physical RFID tapes represent: source VHS tapes, curated filter tapes, special mode tapes, or a mix.
 - [ ] Add curated tape definitions for useful gift-ready collections.
-- [ ] Add a UI path for selecting multiple filters before playback, if single-filter playback feels too limited.
+- [x] Add a UI path for selecting multiple filters before playback.
 - [ ] Add an advanced pause/menu flow for sister-entered metadata: tag missing people, places, occasions, pets, or notes on the current clip.
 - [ ] Add a local-only Memory Assist server for metadata submissions from a phone/laptop on the same Wi-Fi, opened by QR code from the TV.
 - [ ] Add better empty states for tapes or filters with no available local videos.

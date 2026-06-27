@@ -16,6 +16,17 @@ class PlaybackContext:
     item_count: int
 
 
+@dataclass(frozen=True)
+class HomeMenuView:
+    left_title: str
+    left_rows: tuple[str, ...]
+    left_selected_index: int
+    right_title: str
+    right_rows: tuple[str, ...]
+    right_selected_index: int
+    focused_column: str
+
+
 class DisplayPort(Protocol):
     def show_boot(self, message: str) -> None: ...
 
@@ -36,6 +47,8 @@ class DisplayPort(Protocol):
     ) -> None: ...
 
     def show_error(self, message: str) -> None: ...
+
+    def show_home_menu(self, view: HomeMenuView) -> None: ...
 
     def show_main_menu(self, items: tuple[str, ...], selected_index: int) -> None: ...
 

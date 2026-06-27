@@ -22,7 +22,7 @@ from popbuster.adapters.rc522 import RC522TapeReader, RC522Unavailable, rc522_av
 from popbuster.catalog import TapeCatalog
 from popbuster.config import AppConfig, ConfigStore
 from popbuster.input import InputAction
-from popbuster.ports import PlaybackContext
+from popbuster.ports import HomeMenuView, PlaybackContext
 from popbuster.resume import ResumeStore
 
 
@@ -334,6 +334,9 @@ class QtDisplayVideoAdapter:
         self.output.show_message(message)
         self.internal.show_status(message)
 
+    def show_home_menu(self, view: HomeMenuView) -> None:
+        self.show_status(self._home_menu_text(view))
+
     def show_main_menu(self, items: tuple[str, ...], selected_index: int) -> None:
         self.show_status(
             self._selection_text(
@@ -406,6 +409,56 @@ class QtDisplayVideoAdapter:
             rows.append("  ...")
 
         return "\n".join((title, *rows))
+
+    def _home_menu_text(self, view: HomeMenuView) -> str:
+        left_rows = self._visible_menu_rows(
+            view.left_rows,
+            view.left_selected_index,
+            focused=view.focused_column == "left",
+        )
+        right_rows = self._visible_menu_rows(
+            view.right_rows,
+            view.right_selected_index,
+            focused=view.focused_column == "right",
+        )
+        width = 34
+        row_count = max(len(left_rows), len(right_rows))
+        rows = [
+            f"{view.left_title:<{width}} {view.right_title}",
+            f"{'-' * 12:<{width}} {'-' * 9}",
+        ]
+        for index in range(row_count):
+            left = left_rows[index] if index < len(left_rows) else ""
+            right = right_rows[index] if index < len(right_rows) else ""
+            rows.append(f"{left:<{width}} {right}")
+        return "\n".join(rows)
+
+    def _visible_menu_rows(
+        self,
+        items: tuple[str, ...],
+        selected_index: int,
+        *,
+        focused: bool,
+    ) -> list[str]:
+        if not items:
+            return ["  No items found"]
+
+        selected_index = min(max(0, selected_index), len(items) - 1)
+        half_window = MENU_VISIBLE_ROWS // 2
+        start = max(0, selected_index - half_window)
+        end = min(len(items), start + MENU_VISIBLE_ROWS)
+        start = max(0, end - MENU_VISIBLE_ROWS)
+
+        rows: list[str] = []
+        if start > 0:
+            rows.append("  ...")
+        rows.extend(
+            f"{'>' if focused and index == selected_index else ' '} {item}"
+            for index, item in enumerate(items[start:end], start=start)
+        )
+        if end < len(items):
+            rows.append("  ...")
+        return rows
 
     def load(self, path: Path) -> None:
         source = QUrl.fromLocalFile(str(path))

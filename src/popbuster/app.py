@@ -6,7 +6,7 @@ from enum import Enum, auto
 from popbuster.catalog import Tape, TapeCatalog
 from popbuster.config import AppConfig, ConfigStore
 from popbuster.input import InputAction
-from popbuster.ports import DisplayPort, PlaybackContext, VideoPort
+from popbuster.ports import DisplayPort, HomeMenuView, PlaybackContext, VideoPort
 from popbuster.resume import ResumeStore
 
 
@@ -39,6 +39,10 @@ MENU_ITEMS = ("Tapes", "Video filters", "Shuffle all videos", "Settings")
 BACK_ITEM = "Back"
 CLOSE_ITEM = "Close"
 SCRUB_STEP_MS = 5_000
+HOME_FILTER_ORDER = ("people", "locations", "occasions", "year", "pets")
+MULTI_SELECT_FILTERS = {"people", "pets"}
+HOME_LEFT_COLUMN = "left"
+HOME_RIGHT_COLUMN = "right"
 
 
 class PopbusterController:
@@ -70,6 +74,11 @@ class PopbusterController:
         self.selected_setting = 0
         self.selected_filter_category = 0
         self.selected_filter_value = 0
+        self.home_focused_column = HOME_LEFT_COLUMN
+        self.selected_home_left_row = 0
+        self.selected_home_right_row = 0
+        self.expanded_home_categories = set(HOME_FILTER_ORDER)
+        self.active_home_filters: dict[str, tuple[str | int, ...]] = {}
 
     def boot_message(self, index: int) -> bool:
         if index >= len(BOOT_MESSAGES):
@@ -197,8 +206,13 @@ class PopbusterController:
             self.adjust_selected_setting(-1)
         elif self.state in {ApplianceState.PLAYING, ApplianceState.PAUSED}:
             self.skip_previous()
+        elif self.state == ApplianceState.MENU:
+            if self.home_focused_column == HOME_RIGHT_COLUMN:
+                self.home_focused_column = HOME_LEFT_COLUMN
+                self._show_home_menu()
+            else:
+                self.close_menu()
         elif self.state in {
-            ApplianceState.MENU,
             ApplianceState.TAPES,
             ApplianceState.VIDEO_FILTERS,
             ApplianceState.FILTER_VALUES,
@@ -210,8 +224,13 @@ class PopbusterController:
             self.adjust_selected_setting(1)
         elif self.state in {ApplianceState.PLAYING, ApplianceState.PAUSED}:
             self.skip_next()
+        elif self.state == ApplianceState.MENU:
+            if self.home_focused_column == HOME_LEFT_COLUMN and self._home_right_rows():
+                self.home_focused_column = HOME_RIGHT_COLUMN
+                self._show_home_menu()
+            else:
+                self.activate_menu_selection()
         elif self.state in {
-            ApplianceState.MENU,
             ApplianceState.TAPES,
             ApplianceState.VIDEO_FILTERS,
             ApplianceState.FILTER_VALUES,
@@ -236,10 +255,8 @@ class PopbusterController:
         if self.state not in {ApplianceState.IDLE, ApplianceState.PAUSED, ApplianceState.ERROR}:
             return
         self.previous_state = self.state
-        if self.selected_menu_item >= len(MENU_ITEMS):
-            self.selected_menu_item = 0
         self.state = ApplianceState.MENU
-        self.display.show_main_menu(self._main_menu_rows(), self.selected_menu_item)
+        self._show_home_menu()
 
     def close_menu(self) -> None:
         if self.state not in {
@@ -259,7 +276,7 @@ class PopbusterController:
             return
         if self.state in {ApplianceState.TAPES, ApplianceState.SETTINGS, ApplianceState.VIDEO_FILTERS}:
             self.state = ApplianceState.MENU
-            self.display.show_main_menu(self._main_menu_rows(), self.selected_menu_item)
+            self._show_home_menu()
             return
         self.state = self.previous_state
         if self.state == ApplianceState.PAUSED and self.current_tape is not None:
@@ -292,9 +309,21 @@ class PopbusterController:
 
     def move_menu_selection(self, direction: int) -> None:
         if self.state == ApplianceState.MENU:
-            menu_rows = self._main_menu_rows()
-            self.selected_menu_item = (self.selected_menu_item + direction) % len(menu_rows)
-            self.display.show_main_menu(menu_rows, self.selected_menu_item)
+            if self.home_focused_column == HOME_RIGHT_COLUMN:
+                rows = self._home_right_rows()
+                if not rows:
+                    self.home_focused_column = HOME_LEFT_COLUMN
+                else:
+                    self.selected_home_right_row = (
+                        self.selected_home_right_row + direction
+                    ) % len(rows)
+            else:
+                rows = self._home_left_items()
+                if rows:
+                    self.selected_home_left_row = (
+                        self.selected_home_left_row + direction
+                    ) % len(rows)
+            self._show_home_menu()
         elif self.state == ApplianceState.TAPES:
             tapes = self._tape_menu_rows()
             if not tapes:
@@ -323,30 +352,7 @@ class PopbusterController:
 
     def activate_menu_selection(self) -> None:
         if self.state == ApplianceState.MENU:
-            if self.selected_menu_item >= len(MENU_ITEMS):
-                self.close_menu()
-                return
-            if self.selected_menu_item == 0:
-                self.state = ApplianceState.TAPES
-                tape_rows = self._tape_menu_rows()
-                self.selected_tape = min(self.selected_tape, max(0, len(tape_rows) - 1))
-                self.display.show_tapes(tape_rows or ("No playable tapes found",), self.selected_tape)
-            elif self.selected_menu_item == 1:
-                self.state = ApplianceState.VIDEO_FILTERS
-                filter_categories = self._filter_category_titles()
-                self.selected_filter_category = min(
-                    self.selected_filter_category,
-                    max(0, len(filter_categories) - 1),
-                )
-                self.display.show_video_filters(
-                    filter_categories or ("No filters found",),
-                    self.selected_filter_category,
-                )
-            elif self.selected_menu_item == 2:
-                self.start_shuffle_playback()
-            elif self.selected_menu_item == 3:
-                self.state = ApplianceState.SETTINGS
-                self.display.show_settings(self.config, self.selected_setting)
+            self._activate_home_menu_selection()
         elif self.state == ApplianceState.TAPES:
             queue = self._queue_for_selected_tape()
             if self.selected_tape >= len(self.catalog.tape_menu_items()):
@@ -494,6 +500,172 @@ class PopbusterController:
     def _error(self, message: str) -> None:
         self.state = ApplianceState.ERROR
         self.display.show_error(message)
+
+    def _show_home_menu(self) -> None:
+        left_items = self._home_left_items()
+        right_rows = self._home_right_rows()
+        if left_items:
+            self.selected_home_left_row = min(self.selected_home_left_row, len(left_items) - 1)
+        else:
+            self.selected_home_left_row = 0
+        if right_rows:
+            self.selected_home_right_row = min(self.selected_home_right_row, len(right_rows) - 1)
+        else:
+            self.selected_home_right_row = 0
+            self.home_focused_column = HOME_LEFT_COLUMN
+
+        self.display.show_home_menu(
+            HomeMenuView(
+                left_title="Popbuster",
+                left_rows=tuple(str(item["label"]) for item in left_items),
+                left_selected_index=self.selected_home_left_row,
+                right_title=self._home_right_title(),
+                right_rows=right_rows,
+                right_selected_index=self.selected_home_right_row,
+                focused_column=self.home_focused_column,
+            )
+        )
+
+    def _activate_home_menu_selection(self) -> None:
+        if self.home_focused_column == HOME_RIGHT_COLUMN:
+            self._activate_home_result()
+            return
+
+        items = self._home_left_items()
+        if not items:
+            self.close_menu()
+            return
+        item = items[min(self.selected_home_left_row, len(items) - 1)]
+        item_type = item["type"]
+        if item_type == "shuffle":
+            self.start_shuffle_playback()
+        elif item_type == "settings":
+            self.state = ApplianceState.SETTINGS
+            self.display.show_settings(self.config, self.selected_setting)
+        elif item_type == "category":
+            category_id = str(item["category_id"])
+            if category_id in self.expanded_home_categories:
+                self.expanded_home_categories.remove(category_id)
+            else:
+                self.expanded_home_categories.add(category_id)
+            self._show_home_menu()
+        elif item_type == "value":
+            self._toggle_home_filter(str(item["category_id"]), item["value_id"])
+            self.selected_home_right_row = 0
+            self._show_home_menu()
+
+    def _activate_home_result(self) -> None:
+        if self.active_home_filters:
+            queue = self.catalog.filter_videos(self.active_home_filters)
+            rows = self._home_right_rows()
+            if not queue or self.selected_home_right_row >= len(rows) - 1:
+                self.active_home_filters = {}
+                self.home_focused_column = HOME_LEFT_COLUMN
+                self._show_home_menu()
+                return
+            self._start_queue(queue, self._active_filter_summary())
+            return
+
+        items = self.catalog.tape_menu_items()
+        if not items:
+            self.close_menu()
+            return
+        index = min(self.selected_home_right_row, len(items) - 1)
+        item = items[index]
+        queue = self.catalog.queue_for_tape(item.id)
+        if not queue:
+            self._error("NO VIDEOS FOUND")
+            return
+        self._start_queue(queue, item.title)
+
+    def _home_left_items(self) -> tuple[dict[str, object], ...]:
+        items: list[dict[str, object]] = [
+            {"type": "shuffle", "label": "Shuffle"},
+        ]
+        categories = {category.id: category for category in self.catalog.filter_categories()}
+        for category_id in HOME_FILTER_ORDER:
+            category = categories.get(category_id)
+            if category is None:
+                continue
+            expanded = category_id in self.expanded_home_categories
+            marker = "+" if expanded else "-"
+            items.append(
+                {
+                    "type": "category",
+                    "category_id": category_id,
+                    "label": f"{marker} {category.title}",
+                }
+            )
+            if expanded:
+                for value in category.values:
+                    selected = value.id in self.active_home_filters.get(category_id, ())
+                    checkbox = "[x]" if selected else "[ ]"
+                    items.append(
+                        {
+                            "type": "value",
+                            "category_id": category_id,
+                            "value_id": value.id,
+                            "label": f"  {checkbox} {value.title}",
+                        }
+                    )
+        items.append({"type": "settings", "label": "Settings"})
+        return tuple(items)
+
+    def _home_right_title(self) -> str:
+        if self.active_home_filters:
+            if not self.catalog.filter_videos(self.active_home_filters):
+                return "No tapes found"
+            return "Selection"
+        return "Tapes"
+
+    def _home_right_rows(self) -> tuple[str, ...]:
+        if self.active_home_filters:
+            queue = self.catalog.filter_videos(self.active_home_filters)
+            if not queue:
+                return ("Clear filters",)
+            return (f"{self._active_filter_summary()} ({len(queue)})", "Clear filters")
+
+        items = self.catalog.tape_menu_items()
+        return tuple(f"{item.title} ({item.count})" for item in items)
+
+    def _toggle_home_filter(self, category_id: str, value_id: object) -> None:
+        current = tuple(self.active_home_filters.get(category_id, ()))
+        if category_id in MULTI_SELECT_FILTERS:
+            if value_id in current:
+                updated = tuple(value for value in current if value != value_id)
+            else:
+                updated = (*current, value_id)
+        else:
+            updated = () if current == (value_id,) else (value_id,)
+
+        if updated:
+            self.active_home_filters[category_id] = updated
+        else:
+            self.active_home_filters.pop(category_id, None)
+
+    def _active_filter_summary(self) -> str:
+        if not self.active_home_filters:
+            return "All videos"
+
+        categories = {category.id: category for category in self.catalog.filter_categories()}
+        parts: list[str] = []
+        for category_id in HOME_FILTER_ORDER:
+            selected_values = self.active_home_filters.get(category_id)
+            category = categories.get(category_id)
+            if not selected_values or category is None:
+                continue
+            titles = [
+                value.title
+                for value in category.values
+                if value.id in selected_values
+            ]
+            if not titles:
+                continue
+            if category_id in MULTI_SELECT_FILTERS:
+                parts.append(" + ".join(titles))
+            else:
+                parts.append(titles[0])
+        return " / ".join(parts) or "Selected videos"
 
     def _filter_category_titles(self) -> tuple[str, ...]:
         return tuple(category.title for category in self.catalog.filter_categories()) + (BACK_ITEM,)

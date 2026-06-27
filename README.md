@@ -54,6 +54,14 @@ Alternatives considered:
 - VLC bindings: capable playback, but adds a heavier external runtime dependency.
 - Browser UI: flexible, but the project goal is a local appliance rather than a web app.
 
+## Visual Direction
+
+Popbuster's design north star is a text-first "VHS player meets streaming library" interface: a cozy family-video catalog that feels like a CRT appliance, not a modern app reskin. Main menu and browsing screens should lean into tape labels, simple rows, metadata filters, black backgrounds, white text, restrained blue selection states, and subtle scanline/static texture.
+
+![Popbuster UI north star](docs/design/popbuster-ui-north-star.png)
+
+Do not require thumbnails or clip stills for the core library UI. The home videos themselves are the visual payoff, and many clips will only have metadata. Playback overlays should stay minimal so pause, fast-forward, and rewind never obscure the image: title, tape/filter title, elapsed time, queue position, and temporary volume/scrub indicators are enough.
+
 ## Setup
 
 From this directory:
@@ -451,6 +459,24 @@ scripts/restore-pi-console-hide
 sudo reboot
 ```
 
+## Memory Assist And Local Network
+
+Future metadata entry should be built as a local-only "Memory Assist" flow rather than a full editor on the 5-button appliance UI. The TV should show a sympathetic Popbuster-styled instruction screen for the current clip, then a phone or laptop on the same Wi-Fi should do the real typing.
+
+The QR code on that screen should open the local Popbuster page, not configure Wi-Fi:
+
+```text
+http://popbuster.local:8765
+```
+
+The screen should also show the current IP address as a fallback, because `.local` discovery can be inconsistent on some networks:
+
+```text
+http://192.168.x.x:8765
+```
+
+This assumes the Pi is already connected to the same Wi-Fi network as the phone or laptop. V1 gift units can be preconfigured; a future Setup Tape can handle Wi-Fi provisioning or a temporary `Popbuster Setup` access point if needed. QR codes are useful for opening Popbuster pages, but they do not teach the Pi Wi-Fi credentials unless the Pi has a separate way to receive them.
+
 ## Media Library
 
 Popbuster's media library lives in YAML files under `assets/library/`. These files are the source of truth for future tapes, menus, and filter-based playback.
@@ -756,6 +782,8 @@ This is the shared working list for Popbuster. Keep it practical and revise it w
 - [ ] Finalize what physical RFID tapes represent: source VHS tapes, curated filter tapes, special mode tapes, or a mix.
 - [ ] Add curated tape definitions for useful gift-ready collections.
 - [ ] Add a UI path for selecting multiple filters before playback, if single-filter playback feels too limited.
+- [ ] Add an advanced pause/menu flow for sister-entered metadata: tag missing people, places, occasions, pets, or notes on the current clip.
+- [ ] Add a local-only Memory Assist server for metadata submissions from a phone/laptop on the same Wi-Fi, opened by QR code from the TV.
 - [ ] Add better empty states for tapes or filters with no available local videos.
 - [ ] Decide how recapture-needed clips should appear in the app, if at all.
 
@@ -781,6 +809,7 @@ This is the shared working list for Popbuster. Keep it practical and revise it w
 - [ ] Add SSH/deploy troubleshooting notes for stale `.local` names and changing IP addresses.
 - [ ] Add a fast preflight to `scripts/deploy-pi` so SSH failures time out quickly with a helpful message.
 - [ ] Decide whether the Pi should self-update from GitHub on boot or via a manual update command.
+- [ ] Design the V1 Wi-Fi story for gift units: preconfigured home Wi-Fi first, with future Setup Tape or local `Popbuster Setup` access point support.
 - [ ] Add a `scripts/pi-doctor` command to report display, SSH, kiosk, Python, and Popbuster service status.
 - [ ] Keep Plymouth on the stable spinner unless a custom splash becomes reliable.
 - [ ] Revisit app-owned startup polish: static frame/loop, app-start video, then boot messages.
@@ -788,7 +817,7 @@ This is the shared working list for Popbuster. Keep it practical and revise it w
 ### Hardware Integration
 
 - [x] Use an RC522 reader behind the hardware-neutral tape adapter interface.
-- [ ] Decide the RFID payload format to write onto tapes.
+- [x] Support UID-only RFID tape matching for tiny NFC/RFID stickers that should not be written.
 - [x] Map the current five-button remote actions to controller commands.
 - [ ] Add GPIO button support behind the existing input interface.
 - [ ] Add microswitch support for tape fully-inserted detection.

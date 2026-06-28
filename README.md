@@ -60,6 +60,10 @@ Popbuster's design north star is a text-first "VHS player meets streaming librar
 
 ![Popbuster UI north star](docs/design/popbuster-ui-north-star.png)
 
+The pause menu should move toward this split-control VHS overlay reference:
+
+![Popbuster pause menu north star](docs/design/pause-menu-north-star.png)
+
 Do not require thumbnails or clip stills for the core library UI. The home videos themselves are the visual payoff, and many clips will only have metadata. Playback overlays should stay minimal so pause, fast-forward, and rewind never obscure the image: title, tape/filter title, elapsed time, queue position, and temporary volume/scrub indicators are enough.
 
 ## Setup
@@ -667,7 +671,9 @@ For desktop development, focus either Popbuster window and use:
 | `E`, `Backspace`, or `Escape` | Primary-button hold / eject |
 | `Q` | Quit |
 
-`Shuffle` is the first home-menu action rather than a dedicated physical button. The home menu starts with semi-expanded filter categories in this order: People, Places, Occasions, Years, Pets. A semi-expanded category shows six values plus `More`; selecting `More` fully expands that category, and selecting the category header collapses or restores it. People and Pets are multi-select; Places, Occasions, and Years are single-select. Multi-select filters are intersections, so selecting John and Gillian shows videos containing both John and Gillian. The right column shows physical/source tapes when no filters are active, a playable virtual tape when filters match videos, and `Clear filters` when there are no matching tapes.
+`Shuffle` is the first home-menu action rather than a dedicated physical button. The home menu starts with semi-expanded filter categories in this order: People, Places, Occasions, Years, Pets. A semi-expanded category shows six values plus `More`; selecting `More` fully expands that category, and selecting the category header collapses or restores it. People and Pets are multi-select; Places, Occasions, and Years are single-select. Multi-select filters are intersections, so selecting John and Gillian shows videos containing both John and Gillian. The right column always starts with `Play all clips` when clips match the current filter state, then lists source tapes with at least one matching clip. Selecting `Play all clips` plays every matching clip; selecting a tape plays only matching clips from that tape. When filters match nothing, the right column shows `Clear filters`.
+
+Videos can include an optional integer `order` field in `assets/library/videos.yml`. Playback uses that value first, then falls back to the YAML file order for clips without an explicit order.
 
 ### Future IR Mapping
 
@@ -785,7 +791,7 @@ This is the shared working list for Popbuster. Keep it practical and revise it w
 - [x] Add clearer now-playing status: clip title, tape/filter title, and position in queue.
 - [x] Add on-screen pause state or a subtle paused indicator.
 - [x] Use `Left` tap for restart/previous, with hold for backward scrubbing.
-- [x] Use `Space`/`Primary` at `INSERT TAPE` to open the main menu; keep shuffle as an explicit menu item.
+- [x] Open the home menu after startup; keep shuffle as an explicit menu item.
 
 ### Screen Design Inventory
 
@@ -794,7 +800,7 @@ This is the shared working list for Popbuster. Keep it practical and revise it w
 - [ ] Design Tape Browser.
 - [ ] Design Filter Browser.
 - [ ] Design Playback.
-- [ ] Design Pause / Scrub Overlay.
+- [ ] Design Pause / Scrub Overlay from `docs/design/pause-menu-north-star.png`.
 - [ ] Design Memory Assist TV Screen.
 - [ ] Design Memory Assist Web UI.
 - [ ] Design Settings.

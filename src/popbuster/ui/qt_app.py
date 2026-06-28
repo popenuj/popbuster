@@ -467,8 +467,8 @@ class QtDisplayVideoAdapter:
             for row in left_rows
         )
         right_html = "".join(
-            self._home_tape_label_html(row, self._image_for_visible_row(row, view))
-            for row in right_rows
+            self._home_tape_label_html(row, self._image_for_visible_row(index, row, view))
+            for index, row in enumerate(right_rows)
         )
         return f"""
         <html>
@@ -550,24 +550,41 @@ class QtDisplayVideoAdapter:
             <td width="7" style="background:{accent};"></td>
             <td style="background:{background}; color:{color}; border:1px solid {border}; padding:11px 12px;">
               <div style="font-size:13pt; color:{title_color};">{title}</div>
-              <div style="font-size:8pt; color:{subtitle_color};">POPBUSTER HOME VIDEO</div>
             </td>
           </tr>
         </table>
         """
 
-    def _image_for_visible_row(self, row: str, view: HomeMenuView) -> str | None:
+    def _image_for_visible_row(
+        self,
+        visible_index: int,
+        row: str,
+        view: HomeMenuView,
+    ) -> str | None:
         label = row[1:].strip() if row.startswith(">") else row.strip()
         if label == "...":
             return None
-        labels = tuple(str(item) for item in view.right_rows)
-        try:
-            source_index = labels.index(label)
-        except ValueError:
+        if visible_index < 0:
             return None
-        if source_index >= len(view.right_image_paths):
+        start = self._visible_window_start(
+            len(view.right_rows),
+            view.right_selected_index,
+        )
+        if start > 0:
+            visible_index -= 1
+        source_index = start + visible_index
+        if source_index < 0 or source_index >= len(view.right_image_paths):
             return None
         return view.right_image_paths[source_index]
+
+    def _visible_window_start(self, total_rows: int, selected_index: int) -> int:
+        if total_rows <= HOME_VISIBLE_ROWS:
+            return 0
+        half = HOME_VISIBLE_ROWS // 2
+        return min(
+            max(0, selected_index - half),
+            max(0, total_rows - HOME_VISIBLE_ROWS),
+        )
 
     def _home_menu_summary(self, view: HomeMenuView) -> str:
         rows = view.right_rows if view.focused_column == "right" else view.left_rows

@@ -128,6 +128,10 @@ def validate_video_records(
         if year is not None and not is_int_like(year):
             errors.append(f"{label}: year must be an integer")
 
+        order = video.get("order")
+        if order is not None and not is_int_like(order):
+            errors.append(f"{label}: order must be an integer")
+
         date = video.get("date")
         if date is not None and not DATE_PATTERN.match(str(date)):
             errors.append(f"{label}: date should use YYYY-MM-DD")

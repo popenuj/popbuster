@@ -8,12 +8,12 @@ import yaml
 
 
 FILTER_FIELDS = {
-    "people": "People",
-    "locations": "Places",
+    "people": "PEOPLE",
+    "locations": "PLACES",
     "media_type": "Media type",
-    "occasions": "Occasion",
-    "year": "Year",
-    "pets": "Pets",
+    "occasions": "OCCASION",
+    "year": "YEAR",
+    "pets": "PETS",
 }
 
 
@@ -23,8 +23,10 @@ class Tape:
     title: str
     collection: str
     video_path: Path
+    library_index: int
     media_type: str = "home_video"
     tape_id: str | None = None
+    order: int | None = None
     year: int | None = None
     tape_name: str | None = None
     recapture: bool = False
@@ -89,8 +91,8 @@ class TapeCatalog:
         }
 
         tapes = [
-            _video_to_tape(raw_video, project_root)
-            for raw_video in raw_videos
+            _video_to_tape(raw_video, project_root, index)
+            for index, raw_video in enumerate(raw_videos)
         ]
         tape_definitions = [
             TapeDefinition(
@@ -151,7 +153,14 @@ class TapeCatalog:
         return next(iter(self._tapes.values()), None)
 
     def available(self) -> list[Tape]:
-        return [tape for tape in self._tapes.values() if tape.video_path.exists()]
+        return sorted(
+            (tape for tape in self._tapes.values() if tape.video_path.exists()),
+            key=lambda tape: (
+                tape.order is None,
+                tape.order if tape.order is not None else tape.library_index,
+                tape.library_index,
+            ),
+        )
 
     def tape_menu_items(self) -> tuple[TapeMenuItem, ...]:
         items: list[TapeMenuItem] = []
@@ -228,7 +237,7 @@ def _display_name_from_lookup(item_id: Any, raw_item: Any) -> str:
     return str(raw_item)
 
 
-def _video_to_tape(raw: dict[str, Any], project_root: Path) -> Tape:
+def _video_to_tape(raw: dict[str, Any], project_root: Path, library_index: int) -> Tape:
     video_path = Path(raw["file"])
     if not video_path.is_absolute():
         video_path = (project_root / video_path).resolve()
@@ -238,8 +247,10 @@ def _video_to_tape(raw: dict[str, Any], project_root: Path) -> Tape:
         title=str(raw["title"]),
         collection=str(raw.get("collection", raw.get("media_type", "Home Videos"))),
         video_path=video_path,
+        library_index=library_index,
         media_type=str(raw.get("media_type", "home_video")),
         tape_id=_optional_string(raw.get("tape_id")),
+        order=_optional_int(raw.get("order")),
         year=_optional_int(raw.get("year")),
         tape_name=_optional_string(raw.get("tape_name")),
         recapture=bool(raw.get("recapture", False)),

@@ -48,6 +48,9 @@ HOME_CATEGORY_COLLAPSED = "collapsed"
 HOME_CATEGORY_PREVIEW = "preview"
 HOME_CATEGORY_FULL = "full"
 HOME_CATEGORY_PREVIEW_COUNT = 6
+HOME_RESULT_PLAY_ALL = "play_all"
+HOME_RESULT_TAPE = "tape"
+HOME_RESULT_CLEAR_FILTERS = "clear_filters"
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 TAPE_LABEL_IMAGE_DIR = PROJECT_ROOT / "assets" / "images"
 
@@ -569,28 +572,28 @@ class PopbusterController:
             self._show_home_menu()
 
     def _activate_home_result(self) -> None:
-        if self.active_home_filters:
-            queue = self.catalog.filter_videos(self.active_home_filters)
-            rows = self._home_right_rows()
-            if not queue or self.selected_home_right_row >= len(rows) - 1:
-                self.active_home_filters = {}
-                self.home_focused_column = HOME_LEFT_COLUMN
-                self._show_home_menu()
-                return
-            self._start_queue(queue, self._active_filter_summary())
-            return
-
-        items = self.catalog.tape_menu_items()
+        items = self._home_result_items()
         if not items:
             self.close_menu()
             return
-        index = min(self.selected_home_right_row, len(items) - 1)
-        item = items[index]
-        queue = self.catalog.queue_for_tape(item.id)
+        item = items[min(self.selected_home_right_row, len(items) - 1)]
+        item_type = item["type"]
+        if item_type == HOME_RESULT_CLEAR_FILTERS:
+            self.active_home_filters = {}
+            self.home_focused_column = HOME_LEFT_COLUMN
+            self._show_home_menu()
+            return
+        if item_type == HOME_RESULT_PLAY_ALL:
+            queue = self._home_matching_videos()
+            title = self._active_filter_summary()
+        else:
+            tape_id = str(item["tape_id"])
+            queue = self._queue_for_home_tape(tape_id)
+            title = str(item["title"])
         if not queue:
             self._error("NO VIDEOS FOUND")
             return
-        self._start_queue(queue, item.title)
+        self._start_queue(queue, title)
 
     def _home_left_items(self) -> tuple[dict[str, object], ...]:
         items: list[dict[str, object]] = [
@@ -603,12 +606,12 @@ class PopbusterController:
                 continue
             mode = self.home_category_modes.get(category_id, HOME_CATEGORY_PREVIEW)
             expanded = mode != HOME_CATEGORY_COLLAPSED
-            marker = "v" if expanded else ">"
+            # marker = "v" if expanded else ">"
             items.append(
                 {
                     "type": "category",
                     "category_id": category_id,
-                    "label": f"{marker} {category.title}",
+                    "label": f"{category.title}",
                 }
             )
             if expanded:
@@ -640,29 +643,64 @@ class PopbusterController:
 
     def _home_right_title(self) -> str:
         if self.active_home_filters:
-            if not self.catalog.filter_videos(self.active_home_filters):
+            if not self._home_matching_videos():
                 return "No tapes found"
             return "Selection"
         return "Tapes"
 
     def _home_right_rows(self) -> tuple[str, ...]:
-        if self.active_home_filters:
-            queue = self.catalog.filter_videos(self.active_home_filters)
-            if not queue:
-                return ("Clear filters",)
-            return (f"{self._active_filter_summary()} ({len(queue)})", "Clear filters")
+        return tuple(str(item["label"]) for item in self._home_result_items())
 
-        items = self.catalog.tape_menu_items()
-        return tuple(f"{item.title} ({item.count})" for item in items)
+    def _home_result_items(self) -> tuple[dict[str, object], ...]:
+        matching_videos = self._home_matching_videos()
+        if not matching_videos:
+            if self.active_home_filters:
+                return ({"type": HOME_RESULT_CLEAR_FILTERS, "label": "Clear filters"},)
+            return ()
+
+        items: list[dict[str, object]] = [
+            {
+                "type": HOME_RESULT_PLAY_ALL,
+                "label": f"Play all {len(matching_videos)} clips",
+                "title": self._active_filter_summary(),
+            }
+        ]
+        for tape_item in self.catalog.tape_menu_items():
+            queue = self._queue_for_home_tape(tape_item.id)
+            if not queue:
+                continue
+            items.append(
+                {
+                    "type": HOME_RESULT_TAPE,
+                    "tape_id": tape_item.id,
+                    "label": f"{tape_item.title} ({len(queue)})",
+                    "title": tape_item.title,
+                    "image_path": self._home_tape_image_path(tape_item.id),
+                }
+            )
+        return tuple(items)
+
+    def _home_matching_videos(self) -> list[Tape]:
+        if self.active_home_filters:
+            return self.catalog.filter_videos(self.active_home_filters)
+        return self.catalog.available()
 
     def _home_right_image_paths(self) -> tuple[str | None, ...]:
-        if self.active_home_filters:
-            return tuple(None for _ in self._home_right_rows())
-        image_paths: list[str | None] = []
-        for item in self.catalog.tape_menu_items():
-            path = TAPE_LABEL_IMAGE_DIR / f"{item.id}.jpg"
-            image_paths.append(path.as_uri() if path.exists() else None)
-        return tuple(image_paths)
+        return tuple(
+            item.get("image_path") if isinstance(item.get("image_path"), str) else None
+            for item in self._home_result_items()
+        )
+
+    def _queue_for_home_tape(self, tape_id: str) -> list[Tape]:
+        queue = self.catalog.queue_for_tape(tape_id)
+        if not self.active_home_filters:
+            return queue
+        matching_ids = {tape.id for tape in self._home_matching_videos()}
+        return [tape for tape in queue if tape.id in matching_ids]
+
+    def _home_tape_image_path(self, tape_id: str) -> str | None:
+        path = TAPE_LABEL_IMAGE_DIR / f"{tape_id}.jpg"
+        return path.as_uri() if path.exists() else None
 
     def _toggle_home_filter(self, category_id: str, value_id: object) -> None:
         current = tuple(self.active_home_filters.get(category_id, ()))

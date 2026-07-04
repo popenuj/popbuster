@@ -7,7 +7,7 @@ from pathlib import Path
 from popbuster.catalog import Tape, TapeCatalog
 from popbuster.config import AppConfig, ConfigStore
 from popbuster.input import InputAction
-from popbuster.ports import DisplayPort, HomeMenuView, PlaybackContext, VideoPort
+from popbuster.ports import DisplayPort, HomeMenuView, PauseMenuView, PlaybackContext, VideoPort
 from popbuster.resume import ResumeStore
 
 
@@ -51,6 +51,24 @@ HOME_CATEGORY_PREVIEW_COUNT = 6
 HOME_RESULT_PLAY_ALL = "play_all"
 HOME_RESULT_TAPE = "tape"
 HOME_RESULT_CLEAR_FILTERS = "clear_filters"
+PAUSE_MODE_CONTROLS = "controls"
+PAUSE_MODE_CHAPTERS = "chapters"
+PAUSE_MENU_RESUME = "resume"
+PAUSE_MENU_PREVIOUS = "previous"
+PAUSE_MENU_NEXT = "next"
+PAUSE_MENU_STOP = "stop"
+PAUSE_MENU_TAPE_INFO = "tape_info"
+PAUSE_MENU_CHAPTERS = "chapters"
+PAUSE_MENU_EJECT = "eject"
+PAUSE_MENU_ITEMS = (
+    (PAUSE_MENU_RESUME, "▶ Resume"),
+    (PAUSE_MENU_PREVIOUS, "◀◀ Previous clip"),
+    (PAUSE_MENU_NEXT, "▶▶ Next clip"),
+    (PAUSE_MENU_STOP, "■ Stop playback"),
+    (PAUSE_MENU_TAPE_INFO, "ⓘ Tape info"),
+    (PAUSE_MENU_CHAPTERS, "☷ Chapters"),
+    (PAUSE_MENU_EJECT, "▴ Eject tape"),
+)
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 TAPE_LABEL_IMAGE_DIR = PROJECT_ROOT / "assets" / "images"
 
@@ -87,6 +105,10 @@ class PopbusterController:
         self.home_focused_column = HOME_LEFT_COLUMN
         self.selected_home_left_row = 0
         self.selected_home_right_row = 0
+        self.pause_menu_mode = PAUSE_MODE_CONTROLS
+        self.selected_pause_menu_item = 0
+        self.selected_pause_chapter = 0
+        self.pause_chapter_detail_visible = False
         self.home_category_modes = {
             category_id: HOME_CATEGORY_PREVIEW
             for category_id in HOME_FILTER_ORDER
@@ -95,8 +117,7 @@ class PopbusterController:
 
     def boot_message(self, index: int) -> bool:
         if index >= len(BOOT_MESSAGES):
-            self.state = ApplianceState.IDLE
-            self.display.show_idle()
+            self._show_idle_home_menu()
             return False
         self.display.show_boot(BOOT_MESSAGES[index])
         return True
@@ -110,7 +131,7 @@ class PopbusterController:
         self.insert_tape(tape.id)
 
     def insert_tape(self, tape_id: str) -> None:
-        if self.state not in {ApplianceState.IDLE, ApplianceState.ERROR}:
+        if self.state not in {ApplianceState.IDLE, ApplianceState.MENU, ApplianceState.ERROR}:
             return
 
         queue = self.catalog.queue_for_tape(tape_id)
@@ -125,7 +146,7 @@ class PopbusterController:
         """Insert a configured legacy payload-based test tape."""
         tape_id = self.catalog.tape_id_for_rfid_payload(payload)
         if tape_id is None:
-            if self.state in {ApplianceState.IDLE, ApplianceState.ERROR}:
+            if self.state in {ApplianceState.IDLE, ApplianceState.ERROR, ApplianceState.MENU}:
                 self._error("UNKNOWN TAPE")
             return
         print(f"popbuster: recognized RFID payload {payload!r} as {tape_id}", flush=True)
@@ -137,7 +158,7 @@ class PopbusterController:
         if tape_id is None and payload is not None:
             tape_id = self.catalog.tape_id_for_rfid_payload(payload)
         if tape_id is None:
-            if self.state in {ApplianceState.IDLE, ApplianceState.ERROR}:
+            if self.state in {ApplianceState.IDLE, ApplianceState.ERROR, ApplianceState.MENU}:
                 self._error("UNKNOWN TAPE")
             return
         print(f"popbuster: recognized RFID UID {uid!r} as {tape_id}", flush=True)
@@ -176,7 +197,10 @@ class PopbusterController:
             self.video.pause()
             self.resume_store.save_ms(self.current_tape.id, self.video.position_ms())
             self.state = ApplianceState.PAUSED
-            self.display.show_paused(self._playback_context())
+            self.pause_menu_mode = PAUSE_MODE_CONTROLS
+            self.selected_pause_menu_item = 0
+            self.selected_pause_chapter = max(0, self.playback_index - 1)
+            self._show_paused()
         elif self.state == ApplianceState.PAUSED:
             self.video.play()
             self.state = ApplianceState.PLAYING
@@ -198,8 +222,11 @@ class PopbusterController:
             self.eject()
 
     def _handle_up_down(self, volume_direction: int) -> None:
-        if self.state in {ApplianceState.PLAYING, ApplianceState.PAUSED}:
+        if self.state == ApplianceState.PLAYING:
             self.adjust_volume(volume_direction)
+            return
+        if self.state == ApplianceState.PAUSED:
+            self.move_pause_selection(-volume_direction)
             return
         self.move_menu_selection(-volume_direction)
 
@@ -217,6 +244,12 @@ class PopbusterController:
     def _handle_left(self) -> None:
         if self.state == ApplianceState.SETTINGS:
             self.adjust_selected_setting(-1)
+        elif self.state == ApplianceState.PAUSED and self.pause_menu_mode == PAUSE_MODE_CHAPTERS:
+            if self.pause_chapter_detail_visible:
+                self.pause_chapter_detail_visible = False
+            else:
+                self.pause_menu_mode = PAUSE_MODE_CONTROLS
+            self._show_paused()
         elif self.state in {ApplianceState.PLAYING, ApplianceState.PAUSED}:
             self.skip_previous()
         elif self.state == ApplianceState.MENU:
@@ -235,6 +268,9 @@ class PopbusterController:
     def _handle_right(self) -> None:
         if self.state == ApplianceState.SETTINGS:
             self.adjust_selected_setting(1)
+        elif self.state == ApplianceState.PAUSED and self.pause_menu_mode == PAUSE_MODE_CHAPTERS:
+            self.pause_chapter_detail_visible = True
+            self._show_paused()
         elif self.state in {ApplianceState.PLAYING, ApplianceState.PAUSED}:
             self.skip_next()
         elif self.state == ApplianceState.MENU:
@@ -261,8 +297,57 @@ class PopbusterController:
             ApplianceState.FILTER_VALUES,
         }:
             self.activate_menu_selection()
+        elif self.state == ApplianceState.PAUSED:
+            self.activate_pause_selection()
         else:
             self.toggle_play_pause()
+
+    def _show_paused(self) -> None:
+        if self.current_tape is None:
+            return
+        self.display.show_paused(self._playback_context(), self._pause_menu_view())
+
+    def move_pause_selection(self, direction: int) -> None:
+        if self.state != ApplianceState.PAUSED:
+            return
+        if self.pause_menu_mode == PAUSE_MODE_CHAPTERS:
+            chapters = self._playback_chapter_rows()
+            if chapters:
+                self.selected_pause_chapter = (
+                    self.selected_pause_chapter + direction
+                ) % len(chapters)
+        else:
+            self.selected_pause_menu_item = (
+                self.selected_pause_menu_item + direction
+            ) % len(PAUSE_MENU_ITEMS)
+        self._show_paused()
+
+    def activate_pause_selection(self) -> None:
+        if self.state != ApplianceState.PAUSED:
+            return
+        if self.pause_menu_mode == PAUSE_MODE_CHAPTERS:
+            self._jump_to_chapter(self.selected_pause_chapter)
+            return
+
+        item_id = PAUSE_MENU_ITEMS[self.selected_pause_menu_item][0]
+        if item_id == PAUSE_MENU_RESUME:
+            self.toggle_play_pause()
+        elif item_id == PAUSE_MENU_PREVIOUS:
+            self.skip_previous()
+        elif item_id == PAUSE_MENU_NEXT:
+            self.skip_next()
+        elif item_id == PAUSE_MENU_STOP:
+            self._stop_playback()
+        elif item_id == PAUSE_MENU_TAPE_INFO:
+            self.pause_menu_mode = PAUSE_MODE_CONTROLS
+            self._show_paused()
+        elif item_id == PAUSE_MENU_CHAPTERS:
+            self.pause_menu_mode = PAUSE_MODE_CHAPTERS
+            self.selected_pause_chapter = max(0, self.playback_index - 1)
+            self.pause_chapter_detail_visible = False
+            self._show_paused()
+        elif item_id == PAUSE_MENU_EJECT:
+            self.eject()
 
     def open_menu(self) -> None:
         if self.state not in {ApplianceState.IDLE, ApplianceState.PAUSED, ApplianceState.ERROR}:
@@ -293,10 +378,11 @@ class PopbusterController:
             return
         self.state = self.previous_state
         if self.state == ApplianceState.PAUSED and self.current_tape is not None:
-            self.display.show_paused(self._playback_context())
+            self._show_paused()
         elif self.state == ApplianceState.ERROR:
-            self.display.show_idle()
-            self.state = ApplianceState.IDLE
+            self._show_idle_home_menu()
+        elif self.state == ApplianceState.IDLE:
+            self._show_idle_home_menu()
         else:
             self.display.show_idle()
 
@@ -437,8 +523,7 @@ class PopbusterController:
         self.playback_queue = []
         self.playback_history = []
         self._clear_playback_context()
-        self.state = ApplianceState.IDLE
-        self.display.show_idle()
+        self._show_idle_home_menu()
 
     def playback_finished(self) -> None:
         if self.current_tape is not None:
@@ -456,12 +541,12 @@ class PopbusterController:
         self.current_tape = None
         self.playback_queue = []
         self._clear_playback_context()
-        self.state = ApplianceState.IDLE
-        self.display.show_idle()
+        self._show_idle_home_menu()
 
     def skip_next(self) -> None:
         if self.state not in {ApplianceState.PLAYING, ApplianceState.PAUSED}:
             return
+        was_paused = self.state == ApplianceState.PAUSED
         if self.current_tape is not None:
             self.resume_store.clear(self.current_tape.id)
             self.playback_history.append(self.current_tape)
@@ -470,15 +555,23 @@ class PopbusterController:
             self.current_tape = None
             self.playback_history = []
             self._clear_playback_context()
-            self.state = ApplianceState.IDLE
-            self.display.show_idle()
+            self._show_idle_home_menu()
             return
         self.current_tape = self.playback_queue.pop(0)
         self.playback_index += 1
         self.video.load(self.current_tape.video_path)
-        self.video.play()
-        self.state = ApplianceState.PLAYING
-        self.display.show_playing(self._playback_context(), resumed=False)
+        if was_paused:
+            self.video.pause()
+            self.state = ApplianceState.PAUSED
+            self.pause_menu_mode = PAUSE_MODE_CONTROLS
+            self.selected_pause_menu_item = 0
+            self.selected_pause_chapter = max(0, self.playback_index - 1)
+            self.pause_chapter_detail_visible = False
+            self._show_paused()
+        else:
+            self.video.play()
+            self.state = ApplianceState.PLAYING
+            self.display.show_playing(self._playback_context(), resumed=False)
 
     def skip_previous(self) -> None:
         if (
@@ -486,19 +579,31 @@ class PopbusterController:
             or self.current_tape is None
         ):
             return
+        was_paused = self.state == ApplianceState.PAUSED
         if self.video.position_ms() > 3000 or not self.playback_history:
             self.video.seek_ms(0)
             if self.state == ApplianceState.PLAYING:
                 self.video.play()
-            self.display.show_playing(self._playback_context(), resumed=False)
+                self.display.show_playing(self._playback_context(), resumed=False)
+            else:
+                self._show_paused()
             return
         self.playback_queue.insert(0, self.current_tape)
         self.current_tape = self.playback_history.pop()
         self.playback_index = max(1, self.playback_index - 1)
         self.video.load(self.current_tape.video_path)
-        self.video.play()
-        self.state = ApplianceState.PLAYING
-        self.display.show_playing(self._playback_context(), resumed=False)
+        if was_paused:
+            self.video.pause()
+            self.state = ApplianceState.PAUSED
+            self.pause_menu_mode = PAUSE_MODE_CONTROLS
+            self.selected_pause_menu_item = 0
+            self.selected_pause_chapter = max(0, self.playback_index - 1)
+            self.pause_chapter_detail_visible = False
+            self._show_paused()
+        else:
+            self.video.play()
+            self.state = ApplianceState.PLAYING
+            self.display.show_playing(self._playback_context(), resumed=False)
 
     def scrub(self, direction: int) -> None:
         """Seek through the current clip without changing the playback queue."""
@@ -510,9 +615,100 @@ class PopbusterController:
         if self.state == ApplianceState.PLAYING:
             self.video.play()
 
+    def _stop_playback(self) -> None:
+        if self.current_tape is not None:
+            self.resume_store.save_ms(self.current_tape.id, self.video.position_ms())
+        self.video.stop()
+        self.current_tape = None
+        self.playback_queue = []
+        self.playback_history = []
+        self._clear_playback_context()
+        self._show_idle_home_menu()
+
+    def _jump_to_chapter(self, chapter_index: int) -> None:
+        chapters = self._playback_chapters()
+        if not chapters:
+            return
+        chapter_index = min(max(0, chapter_index), len(chapters) - 1)
+        self.playback_history = chapters[:chapter_index]
+        self.current_tape = chapters[chapter_index]
+        self.playback_queue = chapters[chapter_index + 1 :]
+        self.playback_index = chapter_index + 1
+        self.playback_total = len(chapters)
+        self.video.load(self.current_tape.video_path)
+        self.video.play()
+        self.state = ApplianceState.PLAYING
+        self.pause_menu_mode = PAUSE_MODE_CONTROLS
+        self.pause_chapter_detail_visible = False
+        self.display.show_playing(self._playback_context(), resumed=False)
+
+    def _playback_chapters(self) -> list[Tape]:
+        chapters = [*self.playback_history]
+        if self.current_tape is not None:
+            chapters.append(self.current_tape)
+        chapters.extend(self.playback_queue)
+        return chapters
+
+    def _playback_chapter_rows(self) -> tuple[str, ...]:
+        return tuple(
+            f"{index:02d}  {chapter.title}"
+            for index, chapter in enumerate(self._playback_chapters(), start=1)
+        )
+
+    def _pause_menu_view(self) -> PauseMenuView:
+        selected_menu_index = self.selected_pause_menu_item
+        if self.pause_menu_mode == PAUSE_MODE_CHAPTERS:
+            selected_menu_index = next(
+                index
+                for index, item in enumerate(PAUSE_MENU_ITEMS)
+                if item[0] == PAUSE_MENU_CHAPTERS
+            )
+        return PauseMenuView(
+            mode=self.pause_menu_mode,
+            menu_rows=tuple(label for _, label in PAUSE_MENU_ITEMS),
+            selected_menu_index=selected_menu_index,
+            chapter_rows=self._playback_chapter_rows(),
+            selected_chapter_index=self.selected_pause_chapter,
+            chapter_detail_visible=self.pause_chapter_detail_visible,
+            chapter_detail_rows=self._selected_chapter_detail_rows(),
+        )
+
+    def can_scrub(self) -> bool:
+        return not (
+            self.state == ApplianceState.PAUSED
+            and self.pause_menu_mode == PAUSE_MODE_CHAPTERS
+        )
+
+    def _selected_chapter_detail_rows(self) -> tuple[str, ...]:
+        chapters = self._playback_chapters()
+        if not chapters:
+            return ()
+        chapter = chapters[min(max(0, self.selected_pause_chapter), len(chapters) - 1)]
+        rows = [chapter.title]
+        if chapter.year is not None:
+            rows.append(f"Year: {chapter.year}")
+        rows.extend(self._metadata_rows("People", chapter.people))
+        rows.extend(self._metadata_rows("Places", chapter.locations))
+        rows.extend(self._metadata_rows("Occasion", chapter.occasions))
+        rows.extend(self._metadata_rows("Pets", chapter.pets))
+        return tuple(rows)
+
+    def _metadata_rows(self, label: str, values: tuple[str, ...]) -> list[str]:
+        if not values:
+            return []
+        return [f"{label}: {', '.join(self._display_slug(value) for value in values)}"]
+
+    def _display_slug(self, value: object) -> str:
+        return str(value).replace("_", " ").title()
+
     def _error(self, message: str) -> None:
         self.state = ApplianceState.ERROR
         self.display.show_error(message)
+
+    def _show_idle_home_menu(self) -> None:
+        self.previous_state = ApplianceState.IDLE
+        self.state = ApplianceState.MENU
+        self._show_home_menu()
 
     def _show_home_menu(self) -> None:
         left_items = self._home_left_items()
@@ -551,9 +747,7 @@ class PopbusterController:
             return
         item = items[min(self.selected_home_left_row, len(items) - 1)]
         item_type = item["type"]
-        if item_type == "shuffle":
-            self.start_shuffle_playback()
-        elif item_type == "settings":
+        if item_type == "settings":
             self.state = ApplianceState.SETTINGS
             self.display.show_settings(self.config, self.selected_setting)
         elif item_type == "category":
@@ -596,9 +790,7 @@ class PopbusterController:
         self._start_queue(queue, title)
 
     def _home_left_items(self) -> tuple[dict[str, object], ...]:
-        items: list[dict[str, object]] = [
-            {"type": "shuffle", "label": "Shuffle"},
-        ]
+        items: list[dict[str, object]] = []
         categories = {category.id: category for category in self.catalog.filter_categories()}
         for category_id in HOME_FILTER_ORDER:
             category = categories.get(category_id)

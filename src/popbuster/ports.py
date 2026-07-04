@@ -28,6 +28,17 @@ class HomeMenuView:
     focused_column: str
 
 
+@dataclass(frozen=True)
+class PauseMenuView:
+    mode: str
+    menu_rows: tuple[str, ...]
+    selected_menu_index: int
+    chapter_rows: tuple[str, ...]
+    selected_chapter_index: int
+    chapter_detail_visible: bool = False
+    chapter_detail_rows: tuple[str, ...] = ()
+
+
 class DisplayPort(Protocol):
     def show_boot(self, message: str) -> None: ...
 
@@ -37,7 +48,7 @@ class DisplayPort(Protocol):
 
     def show_playing(self, context: PlaybackContext, resumed: bool) -> None: ...
 
-    def show_paused(self, context: PlaybackContext) -> None: ...
+    def show_paused(self, context: PlaybackContext, view: PauseMenuView) -> None: ...
 
     def show_status(self, message: str) -> None: ...
 

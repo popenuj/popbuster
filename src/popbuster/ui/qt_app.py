@@ -1,13 +1,21 @@
 from __future__ import annotations
 
 import argparse
-from html import escape
 import sys
 import os
 from pathlib import Path
 
-from PySide6.QtCore import QTimer, Qt, QUrl
-from PySide6.QtGui import QCursor, QFont, QFontDatabase, QKeyEvent, QKeySequence, QPixmap
+from PySide6.QtCore import QRect, QTime, QTimer, Qt, QUrl
+from PySide6.QtGui import (
+    QColor,
+    QCursor,
+    QFont,
+    QFontDatabase,
+    QKeyEvent,
+    QKeySequence,
+    QPainter,
+    QPixmap,
+)
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer, QVideoFrame, QVideoSink
 from PySide6.QtWidgets import (
     QApplication,
@@ -23,7 +31,7 @@ from popbuster.adapters.rc522 import RC522TapeReader, RC522Unavailable, rc522_av
 from popbuster.catalog import TapeCatalog
 from popbuster.config import AppConfig, ConfigStore
 from popbuster.input import InputAction
-from popbuster.ports import HomeMenuView, PlaybackContext
+from popbuster.ports import HomeMenuView, PauseMenuView, PlaybackContext
 from popbuster.resume import ResumeStore
 
 
@@ -40,8 +48,15 @@ CONFIG_PATH = STATE_DIR / "config.json"
 APP_FONT_FAMILY = "Menlo"
 DSI_SIZE = (800, 480)
 MENU_VISIBLE_ROWS = 8
-HOME_VISIBLE_ROWS = 14
 TRUE_ENV_VALUES = {"1", "true", "yes", "on"}
+BLACK = QColor("#000")
+WHITE = QColor("#d8d8d0")
+MUTED = QColor("#85857f")
+DIM = QColor("#3a3a36")
+BLUE = QColor("#1f4fc2")
+HIGHLIGHT = QColor("#17346f")
+WHITE_HEX = "#d8d8d0"
+BLUE_HEX = "#1f4fc2"
 
 
 def format_position(position_ms: int) -> str:
@@ -101,6 +116,689 @@ class KeyWindow(QMainWindow):
         super().keyReleaseEvent(event)
 
 
+class HomeMenuWidget(QWidget):
+    def __init__(self, *, appliance_layout: bool = False) -> None:
+        super().__init__()
+        self.appliance_layout = appliance_layout
+        self.view: HomeMenuView | None = None
+        self.image_cache: dict[str, QPixmap] = {}
+        self.setAutoFillBackground(False)
+        self.clock_timer = QTimer(self)
+        self.clock_timer.setInterval(30_000)
+        self.clock_timer.timeout.connect(self.update)
+        self.clock_timer.start()
+
+    def set_view(self, view: HomeMenuView) -> None:
+        self.view = view
+        self.update()
+
+    def paintEvent(self, event) -> None:
+        del event
+        painter = QPainter(self)
+        painter.fillRect(self.rect(), BLACK)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+
+        if self.view is None:
+            painter.setPen(WHITE)
+            painter.setFont(appliance_font(18))
+            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "POPBUSTER")
+            return
+
+        margin = self._scaled(18, 28)
+        gutter = self._scaled(18, 28)
+        content = self.rect().adjusted(margin, margin, -margin, -margin)
+        header_height = self._scaled(34, 42)
+        self._paint_header(painter, QRect(content.left(), content.top(), content.width(), header_height))
+        columns = content.adjusted(0, header_height + self._scaled(10, 14), 0, 0)
+        left_width = max(self._scaled(245, 320), int(content.width() * 0.34))
+        right_width = columns.width() - left_width - gutter
+        left_rect = QRect(columns.left(), columns.top(), left_width, columns.height())
+        right_rect = QRect(
+            left_rect.right() + gutter,
+            columns.top(),
+            right_width,
+            columns.height(),
+        )
+
+        self._paint_left_column(painter, left_rect, self.view)
+        self._paint_right_column(painter, right_rect, self.view)
+        self._paint_scanlines(painter)
+
+    def _paint_header(self, painter: QPainter, rect: QRect) -> None:
+        painter.setFont(appliance_font(self._font_size(18, 23)))
+        painter.setPen(BLUE)
+        painter.drawText(
+            rect,
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+            "POPBUSTER HOME VIDEO",
+        )
+
+        painter.setFont(appliance_font(self._font_size(10, 13)))
+        painter.setPen(MUTED)
+        painter.drawText(
+            rect,
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+            QTime.currentTime().toString("h:mm AP"),
+        )
+
+    def _paint_scanlines(self, painter: QPainter) -> None:
+        painter.save()
+        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
+        painter.setPen(QColor(0, 0, 0, 34))
+        step = self._scaled(3, 4)
+        for y in range(0, self.height(), step):
+            painter.drawLine(0, y, self.width(), y)
+        painter.setPen(QColor(255, 255, 255, 8))
+        for y in range(step // 2, self.height(), step * 2):
+            painter.drawLine(0, y, self.width(), y)
+        painter.restore()
+
+    def _paint_left_column(self, painter: QPainter, rect: QRect, view: HomeMenuView) -> None:
+        header_font = appliance_font(self._font_size(12, 15))
+        row_font = appliance_font(self._font_size(11, 13))
+
+        painter.setFont(header_font)
+        painter.setPen(BLUE)
+        painter.drawText(
+            rect.left(),
+            rect.top(),
+            rect.width(),
+            self._scaled(24, 30),
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+            "FILTER BY",
+        )
+
+        rows = self._visible_rows(view.left_rows, view.left_selected_index, view.focused_column == "left")
+        top = rect.top() + self._scaled(30, 38)
+        available_height = max(1, rect.bottom() - top)
+        row_height = max(self._scaled(18, 24), available_height // max(1, len(rows)))
+
+        painter.setFont(row_font)
+        for index, row in enumerate(rows):
+            row_rect = QRect(rect.left(), top + index * row_height, rect.width(), row_height)
+            self._paint_left_row(painter, row_rect, row)
+
+    def _paint_left_row(self, painter: QPainter, rect: QRect, row: str) -> None:
+        selected = row.startswith(">")
+        label = row[1:].strip() if selected else row.strip()
+        if selected:
+            painter.fillRect(rect.adjusted(0, 1, 0, -1), HIGHLIGHT)
+
+        if label == "...":
+            color = MUTED
+        elif label.startswith("v ") or label.startswith("> "):
+            color = BLUE
+        elif label.startswith("+ More"):
+            color = WHITE
+        elif label.startswith("[x]"):
+            color = WHITE
+            label = "■ " + label[3:].strip()
+        elif label.startswith("[ ]"):
+            color = QColor("#b8b8b8")
+            label = "□ " + label[3:].strip()
+        else:
+            color = WHITE
+
+        painter.setPen(color)
+        painter.drawText(
+            rect.adjusted(self._scaled(6, 8), 0, -self._scaled(4, 6), 0),
+            Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+            label,
+        )
+
+    def _paint_right_column(self, painter: QPainter, rect: QRect, view: HomeMenuView) -> None:
+        title_font = appliance_font(self._font_size(14, 18))
+        row_font = appliance_font(self._font_size(11, 14))
+        small_font = appliance_font(self._font_size(7, 9))
+
+        painter.setPen(BLUE)
+        painter.setFont(title_font)
+        painter.drawText(rect.left(), rect.top(), rect.width(), self._scaled(26, 34), 0, view.right_title.upper())
+
+        rows = self._visible_rows(view.right_rows, view.right_selected_index, view.focused_column == "right")
+        start = self._visible_window_start(len(view.right_rows), view.right_selected_index)
+        top = rect.top() + self._scaled(38, 46)
+        gap = self._scaled(8, 10)
+        available_height = max(1, rect.bottom() - top)
+        row_height = max(
+            self._scaled(42, 54),
+            (available_height - gap * max(0, len(rows) - 1)) // max(1, len(rows)),
+        )
+
+        painter.setFont(row_font)
+        source_offset = 0
+        for visible_index, row in enumerate(rows):
+            label = row[1:].strip() if row.startswith(">") else row.strip()
+            row_rect = QRect(
+                rect.left(),
+                top + visible_index * (row_height + gap),
+                rect.width(),
+                row_height,
+            )
+            if label == "...":
+                painter.setPen(MUTED)
+                painter.drawText(row_rect, Qt.AlignmentFlag.AlignCenter, "...")
+                continue
+
+            source_index = start + source_offset
+            source_offset += 1
+            image_path = (
+                view.right_image_paths[source_index]
+                if 0 <= source_index < len(view.right_image_paths)
+                else None
+            )
+            if image_path:
+                self._paint_tape_image_row(painter, row_rect, row, image_path)
+            else:
+                self._paint_tape_text_row(painter, row_rect, row, small_font)
+
+    def _paint_tape_image_row(
+        self,
+        painter: QPainter,
+        rect: QRect,
+        row: str,
+        image_path: str,
+    ) -> None:
+        selected = row.startswith(">")
+        accent_width = self._scaled(7, 9)
+        image_rect = rect.adjusted(accent_width + self._scaled(7, 9), 0, 0, 0)
+        painter.fillRect(QRect(rect.left(), rect.top(), accent_width, rect.height()), BLUE if selected else BLACK)
+        painter.fillRect(image_rect, BLACK)
+
+        pixmap = self._pixmap_for(image_path)
+        if pixmap.isNull():
+            self._paint_tape_text_row(painter, rect, row, appliance_font(self._font_size(7, 9)))
+            return
+
+        scaled = pixmap.scaled(
+            image_rect.size(),
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+        x = image_rect.left()
+        y = image_rect.top() + (image_rect.height() - scaled.height()) // 2
+        painter.drawPixmap(x, y, scaled)
+
+    def _paint_tape_text_row(
+        self,
+        painter: QPainter,
+        rect: QRect,
+        row: str,
+        small_font: QFont,
+    ) -> None:
+        selected = row.startswith(">")
+        label = row[1:].strip() if selected else row.strip()
+        accent_width = self._scaled(7, 9)
+        painter.fillRect(QRect(rect.left(), rect.top(), accent_width, rect.height()), BLUE if selected else BLACK)
+        card = rect.adjusted(accent_width + self._scaled(7, 9), 0, 0, 0)
+        painter.fillRect(card, BLACK)
+        painter.setPen(BLUE if selected else DIM)
+        painter.drawRect(card.adjusted(0, 0, -1, -1))
+
+        painter.setFont(appliance_font(self._font_size(12, 15)))
+        painter.setPen(BLUE if selected else WHITE)
+        painter.drawText(
+            card.adjusted(self._scaled(12, 16), 0, -self._scaled(10, 14), -self._scaled(16, 20)),
+            Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+            label,
+        )
+
+        painter.setFont(small_font)
+        painter.setPen(MUTED)
+        painter.drawText(
+            card.adjusted(self._scaled(12, 16), card.height() - self._scaled(18, 24), 0, 0),
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop,
+            "POPBUSTER HOME VIDEO",
+        )
+
+    def _pixmap_for(self, image_path: str) -> QPixmap:
+        pixmap = self.image_cache.get(image_path)
+        if pixmap is None:
+            pixmap = QPixmap(QUrl(image_path).toLocalFile())
+            self.image_cache[image_path] = pixmap
+        return pixmap
+
+    def _visible_rows(self, items: tuple[str, ...], selected_index: int, focused: bool) -> list[str]:
+        if not items:
+            return ["  No items found"]
+
+        selected_index = min(max(0, selected_index), len(items) - 1)
+        visible_rows = self._visible_row_count()
+        start = self._visible_window_start(len(items), selected_index)
+        end = min(len(items), start + visible_rows)
+
+        rows: list[str] = []
+        if start > 0:
+            rows.append("  ...")
+        rows.extend(
+            f"{'>' if focused and index == selected_index else ' '} {item}"
+            for index, item in enumerate(items[start:end], start=start)
+        )
+        if end < len(items):
+            rows.append("  ...")
+        return rows
+
+    def _visible_window_start(self, total_rows: int, selected_index: int) -> int:
+        visible_rows = self._visible_row_count()
+        if total_rows <= visible_rows:
+            return 0
+        half = visible_rows // 2
+        return min(
+            max(0, selected_index - half),
+            max(0, total_rows - visible_rows),
+        )
+
+    def _visible_row_count(self) -> int:
+        height = max(1, self.height())
+        if self.appliance_layout:
+            return max(6, min(15, (height - 94) // 25))
+        return max(8, min(18, (height - 122) // 31))
+
+    def _font_size(self, appliance_size: int, desktop_size: int) -> int:
+        if self.appliance_layout:
+            return max(7, int(appliance_size * max(0.85, min(1.2, self.height() / DSI_SIZE[1]))))
+        return max(8, int(desktop_size * max(0.9, min(1.35, self.height() / 540))))
+
+    def _scaled(self, appliance_value: int, desktop_value: int) -> int:
+        value = appliance_value if self.appliance_layout else desktop_value
+        base_height = DSI_SIZE[1] if self.appliance_layout else 540
+        return max(1, int(value * max(0.85, min(1.35, self.height() / base_height))))
+
+
+class PauseMenuWidget(QWidget):
+    def __init__(self, *, appliance_layout: bool = False) -> None:
+        super().__init__()
+        self.appliance_layout = appliance_layout
+        self.context: PlaybackContext | None = None
+        self.view: PauseMenuView | None = None
+        self.position_ms = 0
+        self.duration_ms = 0
+        self.preview_frame: QPixmap | None = None
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.clock_timer = QTimer(self)
+        self.clock_timer.setInterval(30_000)
+        self.clock_timer.timeout.connect(self.update)
+        self.clock_timer.start()
+
+    def set_pause(
+        self,
+        context: PlaybackContext,
+        view: PauseMenuView,
+        position_ms: int,
+        duration_ms: int,
+        preview_frame: QPixmap | None = None,
+    ) -> None:
+        self.context = context
+        self.view = view
+        self.position_ms = position_ms
+        self.duration_ms = duration_ms
+        self.preview_frame = preview_frame
+        self.update()
+
+    def paintEvent(self, event) -> None:
+        del event
+        if self.context is None or self.view is None:
+            return
+
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+        painter.fillRect(self.rect(), BLACK)
+
+        margin = self._scaled(18, 28)
+        content = self.rect().adjusted(margin, margin, -margin, -margin)
+        painter.setPen(QColor(216, 216, 208, 70))
+        painter.drawRect(content.adjusted(0, 0, -1, -1))
+
+        header_height = self._scaled(42, 54)
+        header = QRect(content.left(), content.top(), content.width(), header_height)
+        self._paint_header(painter, header)
+
+        body = content.adjusted(
+            self._scaled(14, 20),
+            header_height + self._scaled(12, 18),
+            -self._scaled(14, 20),
+            -self._scaled(34, 42),
+        )
+        side_width = self._scaled(198, 248)
+        gutter = self._scaled(10, 14)
+        side = QRect(body.left(), body.top(), side_width, body.height())
+        main = QRect(side.right() + gutter, body.top(), body.width() - side_width - gutter, body.height())
+
+        self._paint_side_menu(painter, side)
+        if self.view.mode == "chapters":
+            self._paint_chapters(painter, main)
+        else:
+            self._paint_playback_panel(painter, main)
+
+        self._paint_footer(painter, content.adjusted(self._scaled(14, 20), 0, -self._scaled(14, 20), 0))
+        self._paint_scanlines(painter)
+
+    def _paint_header(self, painter: QPainter, rect: QRect) -> None:
+        if self.context is None:
+            return
+        inset_x = self._scaled(8, 12)
+        inset_y = self._scaled(4, 7)
+        status_width = self._scaled(150, 220)
+        text_rect = QRect(
+            rect.left() + inset_x,
+            rect.top() + inset_y,
+            max(1, rect.width() - status_width - self._scaled(12, 18) - inset_x),
+            max(1, rect.height() - inset_y),
+        )
+
+        title_size = self._font_size(14, 19)
+        title = self.context.tape.title
+        min_title_size = self._font_size(10, 14)
+        while title_size > min_title_size:
+            painter.setFont(appliance_font(title_size))
+            if painter.fontMetrics().horizontalAdvance(title) <= text_rect.width():
+                break
+            title_size -= 1
+        painter.setFont(appliance_font(title_size))
+        painter.setPen(BLUE)
+        title_rect = QRect(
+            text_rect.left(),
+            rect.top(),
+            text_rect.width(),
+            self._scaled(20, 27),
+        )
+        title = painter.fontMetrics().elidedText(
+            title,
+            Qt.TextElideMode.ElideRight,
+            title_rect.width(),
+        )
+        painter.drawText(
+            title_rect,
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop,
+            title,
+        )
+
+        painter.setFont(appliance_font(self._font_size(9, 12)))
+        painter.setPen(BLUE)
+        subtitle_rect = QRect(
+            text_rect.left(),
+            title_rect.bottom() + self._scaled(2, 3),
+            text_rect.width(),
+            self._scaled(16, 21),
+        )
+        subtitle = painter.fontMetrics().elidedText(
+            self.context.queue_title,
+            Qt.TextElideMode.ElideRight,
+            subtitle_rect.width(),
+        )
+        painter.drawText(
+            subtitle_rect,
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop,
+            subtitle,
+        )
+
+        painter.setPen(MUTED)
+        painter.drawText(
+            rect,
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+            f"PAUSED    {QTime.currentTime().toString('h:mm AP')}",
+        )
+
+    def _paint_side_menu(self, painter: QPainter, rect: QRect) -> None:
+        if self.view is None:
+            return
+        painter.fillRect(rect, QColor(0, 0, 0, 168))
+        painter.setPen(QColor(216, 216, 208, 54))
+        painter.drawRect(rect.adjusted(0, 0, -1, -1))
+
+        row_height = self._scaled(27, 36)
+        top = rect.top() + self._scaled(12, 18)
+        painter.setFont(appliance_font(self._font_size(10, 13)))
+        for index, label in enumerate(self.view.menu_rows):
+            row_rect = QRect(
+                rect.left() + self._scaled(9, 12),
+                top + index * row_height,
+                rect.width() - self._scaled(18, 24),
+                row_height,
+            )
+            if index == self.view.selected_menu_index:
+                painter.fillRect(row_rect.adjusted(0, 3, 0, -3), HIGHLIGHT)
+                painter.setPen(WHITE)
+            else:
+                painter.setPen(MUTED if index in {4, 5} else QColor("#b8b8b0"))
+            painter.drawText(
+                row_rect.adjusted(self._scaled(8, 10), 0, 0, 0),
+                Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+                label,
+            )
+            if index in {3, 5}:
+                y = row_rect.bottom() + self._scaled(4, 7)
+                painter.setPen(QColor(216, 216, 208, 34))
+                painter.drawLine(row_rect.left(), y, row_rect.right(), y)
+
+    def _paint_playback_panel(self, painter: QPainter, rect: QRect) -> None:
+        if self.context is None:
+            return
+        painter.setPen(QColor(216, 216, 208, 68))
+        painter.drawRect(rect.adjusted(0, 0, -1, -1))
+
+        scrub_height = self._scaled(46, 58)
+        scrub_rect = QRect(rect.left(), rect.bottom() - scrub_height, rect.width(), scrub_height)
+        preview_rect = QRect(
+            rect.left(),
+            rect.top(),
+            rect.width(),
+            max(1, rect.height() - scrub_height),
+        )
+        painter.fillRect(preview_rect.adjusted(1, 1, -1, -1), BLACK)
+        if self.preview_frame is not None and not self.preview_frame.isNull():
+            scaled = self.preview_frame.scaled(
+                preview_rect.size(),
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+            x = preview_rect.left() + (preview_rect.width() - scaled.width()) // 2
+            y = preview_rect.top() + (preview_rect.height() - scaled.height()) // 2
+            painter.drawPixmap(x, y, scaled)
+            painter.fillRect(preview_rect.adjusted(1, 1, -1, -1), QColor(0, 0, 0, 84))
+
+        painter.fillRect(scrub_rect, QColor(0, 0, 0, 170))
+        painter.setPen(QColor(216, 216, 208, 46))
+        painter.drawLine(scrub_rect.left(), scrub_rect.top(), scrub_rect.right(), scrub_rect.top())
+
+        painter.setFont(appliance_font(self._font_size(8, 11)))
+        painter.setPen(MUTED)
+        painter.drawText(
+            scrub_rect.adjusted(self._scaled(12, 16), 0, 0, 0),
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+            f"STEREO / {format_position(self.position_ms)} / {format_position(self.duration_ms)}",
+        )
+        painter.drawText(
+            scrub_rect.adjusted(0, 0, self._scaled(-12, -16), 0),
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+            f"CLIP {self.context.item_index} OF {self.context.item_count}",
+        )
+
+    def _paint_chapters(self, painter: QPainter, rect: QRect) -> None:
+        if self.view is None:
+            return
+        painter.fillRect(rect, QColor(0, 0, 0, 154))
+        painter.setPen(QColor(216, 216, 208, 68))
+        painter.drawRect(rect.adjusted(0, 0, -1, -1))
+        detail_rect: QRect | None = None
+        list_rect = rect
+        if self.view.chapter_detail_visible:
+            gutter = self._scaled(10, 14)
+            detail_width = max(self._scaled(190, 270), int(rect.width() * 0.34))
+            list_rect = QRect(
+                rect.left(),
+                rect.top(),
+                max(1, rect.width() - detail_width - gutter),
+                rect.height(),
+            )
+            detail_rect = QRect(
+                list_rect.right() + gutter,
+                rect.top(),
+                detail_width,
+                rect.height(),
+            )
+
+        painter.setFont(appliance_font(self._font_size(10, 13)))
+        painter.setPen(BLUE)
+        painter.drawText(
+            list_rect.adjusted(self._scaled(14, 18), self._scaled(8, 12), 0, 0),
+            Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft,
+            f"CHAPTERS ({len(self.view.chapter_rows)})",
+        )
+
+        row_height = self._scaled(24, 31)
+        header_gap = self._scaled(31, 42)
+        bottom_gap = self._scaled(2, 4)
+        visible_count = max(
+            5,
+            (list_rect.height() - header_gap - bottom_gap) // row_height,
+        )
+        rows = self._visible_chapter_rows(
+            self.view.chapter_rows,
+            self.view.selected_chapter_index,
+            visible_count,
+        )
+        top = list_rect.top() + header_gap
+        painter.setFont(appliance_font(self._font_size(9, 12)))
+        painter.save()
+        painter.setClipRect(
+            list_rect.adjusted(0, self._scaled(24, 32), 0, -bottom_gap)
+        )
+        for visible_index, (source_index, row) in enumerate(rows):
+            row_rect = QRect(
+                list_rect.left() + self._scaled(12, 16),
+                top + visible_index * row_height,
+                list_rect.width() - self._scaled(24, 32),
+                row_height,
+            )
+            if source_index is None:
+                painter.setPen(MUTED)
+                painter.drawText(row_rect, Qt.AlignmentFlag.AlignCenter, "...")
+                continue
+            if source_index == self.view.selected_chapter_index:
+                painter.fillRect(row_rect.adjusted(0, 2, 0, -2), HIGHLIGHT)
+                painter.setPen(WHITE)
+            else:
+                painter.setPen(QColor("#b8b8b0"))
+            chapter_label = painter.fontMetrics().elidedText(
+                row,
+                Qt.TextElideMode.ElideRight,
+                row_rect.adjusted(self._scaled(8, 10), 0, -self._scaled(8, 10), 0).width(),
+            )
+            painter.drawText(
+                row_rect.adjusted(self._scaled(8, 10), 0, -self._scaled(8, 10), 0),
+                Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+                chapter_label,
+            )
+        painter.restore()
+        if detail_rect is not None:
+            self._paint_chapter_detail(painter, detail_rect)
+
+    def _paint_chapter_detail(self, painter: QPainter, rect: QRect) -> None:
+        if self.view is None:
+            return
+        painter.fillRect(rect, QColor(0, 0, 0, 186))
+        painter.setPen(QColor(216, 216, 208, 58))
+        painter.drawRect(rect.adjusted(0, 0, -1, -1))
+
+        painter.setFont(appliance_font(self._font_size(10, 13)))
+        painter.setPen(BLUE)
+        painter.drawText(
+            rect.adjusted(self._scaled(12, 16), self._scaled(8, 12), -self._scaled(12, 16), 0),
+            Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft,
+            "CHAPTER INFO",
+        )
+
+        painter.setFont(appliance_font(self._font_size(8, 11)))
+        top = rect.top() + self._scaled(38, 52)
+        row_gap = self._scaled(8, 12)
+        text_width = rect.width() - self._scaled(24, 32)
+        bottom = rect.bottom() - self._scaled(10, 14)
+        for index, row in enumerate(self.view.chapter_detail_rows):
+            if top > bottom:
+                break
+            row_rect = QRect(
+                rect.left() + self._scaled(12, 16),
+                top,
+                text_width,
+                max(1, bottom - top),
+            )
+            painter.setPen(WHITE if index == 0 else QColor("#b8b8b0"))
+            measured = painter.boundingRect(
+                row_rect,
+                Qt.TextFlag.TextWordWrap | Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft,
+                row,
+            )
+            painter.drawText(
+                row_rect,
+                Qt.TextFlag.TextWordWrap | Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft,
+                row,
+            )
+            top += max(self._scaled(18, 24), measured.height()) + row_gap
+
+    def _paint_footer(self, painter: QPainter, rect: QRect) -> None:
+        footer = QRect(rect.left(), rect.bottom() - self._scaled(28, 34), rect.width(), self._scaled(28, 34))
+        painter.setFont(appliance_font(self._font_size(8, 11)))
+        painter.setPen(MUTED)
+        painter.drawText(
+            footer,
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+            self._footer_text(),
+        )
+
+    def _footer_text(self) -> str:
+        if self.view is not None and self.view.mode == "chapters":
+            return "▲▼ SELECT    ▶ JUMP    ◀ BACK    ▶ INFO"
+        return "▲▼ SELECT    ▶ PLAY/JUMP    ◀▶ PREV/NEXT    HOLD ◀▶ SCRUB"
+
+    def _paint_scanlines(self, painter: QPainter) -> None:
+        painter.save()
+        painter.setPen(QColor(0, 0, 0, 42))
+        step = self._scaled(3, 4)
+        for y in range(0, self.height(), step):
+            painter.drawLine(0, y, self.width(), y)
+        painter.restore()
+
+    def _visible_chapter_rows(
+        self,
+        items: tuple[str, ...],
+        selected_index: int,
+        visible_count: int,
+    ) -> list[tuple[int | None, str]]:
+        if not items:
+            return [(None, "No chapters found")]
+        selected_index = min(max(0, selected_index), len(items) - 1)
+        reserve_before = 1 if selected_index > 0 else 0
+        reserve_after = 1 if selected_index < len(items) - 1 else 0
+        window_count = max(1, visible_count - reserve_before - reserve_after)
+        start = self._visible_window_start(len(items), selected_index, window_count)
+        end = min(len(items), start + window_count)
+        rows: list[tuple[int | None, str]] = []
+        if start > 0:
+            rows.append((None, "..."))
+        rows.extend((index, items[index]) for index in range(start, end))
+        if end < len(items):
+            rows.append((None, "..."))
+        return rows
+
+    def _visible_window_start(self, total_rows: int, selected_index: int, visible_count: int) -> int:
+        if total_rows <= visible_count:
+            return 0
+        half = visible_count // 2
+        return min(max(0, selected_index - half), max(0, total_rows - visible_count))
+
+    def _font_size(self, appliance_size: int, desktop_size: int) -> int:
+        if self.appliance_layout:
+            return max(7, int(appliance_size * max(0.85, min(1.2, self.height() / DSI_SIZE[1]))))
+        return max(8, int(desktop_size * max(0.9, min(1.35, self.height() / 540))))
+
+    def _scaled(self, appliance_value: int, desktop_value: int) -> int:
+        value = appliance_value if self.appliance_layout else desktop_value
+        base_height = DSI_SIZE[1] if self.appliance_layout else 540
+        return max(1, int(value * max(0.85, min(1.35, self.height() / base_height))))
+
+
 class OutputWindow(KeyWindow):
     def __init__(self, *, appliance_layout: bool = False) -> None:
         super().__init__()
@@ -114,28 +812,34 @@ class OutputWindow(KeyWindow):
         self.message.setWordWrap(True)
         self.message.setFont(appliance_font(20 if self.appliance_layout else 24))
         self.message.setStyleSheet(
-            f"background: #000; color: #f7f7f7; padding: {self.message_padding}px;"
+            f"background: #000; color: {WHITE_HEX}; padding: {self.message_padding}px;"
         )
+        self.home_menu = HomeMenuWidget(appliance_layout=self.appliance_layout)
 
         self.current_image: QPixmap | None = None
         self.image = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
         self.image.setStyleSheet("background: #000;")
+        self.pause_menu = PauseMenuWidget(appliance_layout=self.appliance_layout)
+        self.pause_menu.setParent(self.stack)
+        self.pause_menu.hide()
 
         self.stack.addWidget(self.message)
+        self.stack.addWidget(self.home_menu)
         self.stack.addWidget(self.image)
         self.setCentralWidget(self.stack)
 
         self.volume_overlay = QLabel(self.stack, alignment=Qt.AlignmentFlag.AlignCenter)
         self.volume_overlay.setFont(appliance_font(13))
         self.volume_overlay.setStyleSheet(
-            "background: #000; color: #150df7; border: 1px solid #150df7; padding: 4px 10px;"
+            f"background: #000; color: {BLUE_HEX}; border: 1px solid {BLUE_HEX}; padding: 4px 10px;"
         )
         self.volume_overlay.setWordWrap(True)
         self.playback_overlay_expanded = False
         self.volume_overlay.hide()
 
     def show_message(self, text: str, blue: bool = False) -> None:
-        color = "#150df7" if blue else "#f7f7f7"
+        self.hide_pause_menu()
+        color = BLUE_HEX if blue else WHITE_HEX
         self.message.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.message.setFont(appliance_font(20 if self.appliance_layout else 24))
         self.message.setStyleSheet(
@@ -144,20 +848,32 @@ class OutputWindow(KeyWindow):
         self.message.setText(text)
         self.stack.setCurrentWidget(self.message)
 
-    def show_home_menu(self, html: str) -> None:
-        self.message.setAlignment(
-            Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft
-        )
-        self.message.setFont(appliance_font(12 if self.appliance_layout else 14))
-        self.message.setStyleSheet(
-            f"background: #000; color: #f7f7f7; padding: {self.message_padding}px;"
-        )
-        self.message.setText(html)
-        self.stack.setCurrentWidget(self.message)
+    def show_home_menu(self, view: HomeMenuView) -> None:
+        self.hide_pause_menu()
+        self.home_menu.set_view(view)
+        self.stack.setCurrentWidget(self.home_menu)
 
     def show_video(self) -> None:
         self.stack.setCurrentWidget(self.image)
+        self.hide_pause_menu()
         self._raise_volume_overlay()
+
+    def show_pause_menu(
+        self,
+        context: PlaybackContext,
+        view: PauseMenuView,
+        position_ms: int,
+        duration_ms: int,
+    ) -> None:
+        self.stack.setCurrentWidget(self.image)
+        self.pause_menu.setGeometry(self.stack.rect())
+        self.pause_menu.set_pause(context, view, position_ms, duration_ms, self.current_image)
+        self.pause_menu.show()
+        self.pause_menu.raise_()
+        self._raise_volume_overlay()
+
+    def hide_pause_menu(self) -> None:
+        self.pause_menu.hide()
 
     def show_volume(self, percent: int) -> None:
         self.show_playback_overlay(f"VOLUME {percent}%")
@@ -174,13 +890,19 @@ class OutputWindow(KeyWindow):
 
     def show_image(self, pixmap: QPixmap) -> None:
         self.current_image = pixmap
+        if self.pause_menu.isVisible():
+            self.pause_menu.preview_frame = pixmap
+            self.pause_menu.update()
         self._refresh_image()
         self.stack.setCurrentWidget(self.image)
+        if self.pause_menu.isVisible():
+            self.pause_menu.raise_()
         self._raise_volume_overlay()
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         self._refresh_image()
+        self.pause_menu.setGeometry(self.stack.rect())
         self._position_volume_overlay()
 
     def _refresh_image(self) -> None:
@@ -223,7 +945,7 @@ class InternalWindow(KeyWindow):
         self.logo = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
         self.logo.setWordWrap(True)
         self.logo.setFont(appliance_font(18))
-        self.logo.setStyleSheet("background: #000; color: #f7f7f7; padding: 20px;")
+        self.logo.setStyleSheet(f"background: #000; color: {WHITE_HEX}; padding: 20px;")
 
         self.current_image: QPixmap | None = None
         self.image = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
@@ -240,7 +962,7 @@ class InternalWindow(KeyWindow):
         self.setCentralWidget(root)
 
     def show_status(self, text: str, blue: bool = False) -> None:
-        color = "#150df7" if blue else "#f7f7f7"
+        color = BLUE_HEX if blue else WHITE_HEX
         self.logo.setStyleSheet(f"background: #000; color: {color}; padding: 20px;")
         self.logo.setText(text)
         self.stack.setCurrentWidget(self.logo)
@@ -289,6 +1011,7 @@ class QtDisplayVideoAdapter:
         self.paused_position_ms: int | None = None
         self.paused_duration_ms = 0
         self.paused_context: PlaybackContext | None = None
+        self.paused_view: PauseMenuView | None = None
         self.audio.setVolume(1.0)
         self.player.setAudioOutput(self.audio)
         self.player.setVideoSink(self.video_sink)
@@ -301,8 +1024,8 @@ class QtDisplayVideoAdapter:
 
     def show_idle(self) -> None:
         self._clear_playback_feedback()
-        self.output.show_message("INSERT TAPE", blue=True)
-        self.internal.show_status("INSERT TAPE", blue=True)
+        self.output.show_message("POPBUSTER", blue=True)
+        self.internal.show_status("POPBUSTER", blue=True)
 
     def show_bumper(self) -> None:
         self._clear_playback_feedback()
@@ -316,13 +1039,14 @@ class QtDisplayVideoAdapter:
         self.output.show_playback_overlay(self._now_playing_text(context), expanded=True)
         self.volume_notice_timer.start()
 
-    def show_paused(self, context: PlaybackContext) -> None:
+    def show_paused(self, context: PlaybackContext, view: PauseMenuView) -> None:
         self.output.show_video()
         self.internal.show_video()
         self.paused_context = context
+        self.paused_view = view
         self.paused_position_ms = self.player.position()
         self.paused_duration_ms = self.duration_ms()
-        self._show_paused_overlay()
+        self._show_paused_overlay(view)
 
     def show_status(self, message: str) -> None:
         self._clear_playback_feedback()
@@ -340,6 +1064,13 @@ class QtDisplayVideoAdapter:
         if self.paused_position_ms is not None:
             self.paused_position_ms = position_ms
             self.paused_duration_ms = duration_ms
+            if self.paused_context is not None and self.paused_view is not None:
+                self.output.show_pause_menu(
+                    self.paused_context,
+                    self.paused_view,
+                    self.paused_position_ms,
+                    self.paused_duration_ms,
+                )
         self.output.show_playback_overlay(
             f"{marker}  {format_position(position_ms)} / {format_position(duration_ms)}"
         )
@@ -352,7 +1083,7 @@ class QtDisplayVideoAdapter:
 
     def show_home_menu(self, view: HomeMenuView) -> None:
         self._clear_playback_feedback()
-        self.output.show_home_menu(self._home_menu_html(view))
+        self.output.show_home_menu(view)
         self.internal.show_status(self._home_menu_summary(view))
 
     def show_main_menu(self, items: tuple[str, ...], selected_index: int) -> None:
@@ -428,164 +1159,6 @@ class QtDisplayVideoAdapter:
 
         return "\n".join((title, *rows))
 
-    def _home_menu_text(self, view: HomeMenuView) -> str:
-        left_rows = self._visible_menu_rows(
-            view.left_rows,
-            view.left_selected_index,
-            focused=view.focused_column == "left",
-        )
-        right_rows = self._visible_menu_rows(
-            view.right_rows,
-            view.right_selected_index,
-            focused=view.focused_column == "right",
-        )
-        width = 34
-        row_count = max(len(left_rows), len(right_rows))
-        rows = [
-            f"{view.left_title:<{width}} {view.right_title}",
-            f"{'-' * 12:<{width}} {'-' * 9}",
-        ]
-        for index in range(row_count):
-            left = left_rows[index] if index < len(left_rows) else ""
-            right = right_rows[index] if index < len(right_rows) else ""
-            rows.append(f"{left:<{width}} {right}")
-        return "\n".join(rows)
-
-    def _home_menu_html(self, view: HomeMenuView) -> str:
-        left_rows = self._visible_menu_rows(
-            view.left_rows,
-            view.left_selected_index,
-            focused=view.focused_column == "left",
-        )
-        right_rows = self._visible_menu_rows(
-            view.right_rows,
-            view.right_selected_index,
-            focused=view.focused_column == "right",
-        )
-        left_html = "".join(
-            self._home_left_row_html(row)
-            for row in left_rows
-        )
-        right_html = "".join(
-            self._home_tape_label_html(row, self._image_for_visible_row(index, row, view))
-            for index, row in enumerate(right_rows)
-        )
-        return f"""
-        <html>
-          <body style="background:#000; color:#f7f7f7;">
-            <table width="100%" cellspacing="0" cellpadding="0">
-              <tr>
-                <td width="36%" valign="top" style="padding-right:18px;">
-                  <div style="font-size:16pt; color:#150df7;">POPBUSTER</div>
-                  <div style="font-size:9pt; color:#777; margin-bottom:10px;">HOME VIDEO</div>
-                  {left_html}
-                </td>
-                <td width="64%" valign="top">
-                  <div style="font-size:14pt; color:#150df7; margin-bottom:10px;">{escape(view.right_title).upper()}</div>
-                  {right_html}
-                </td>
-              </tr>
-            </table>
-          </body>
-        </html>
-        """
-
-    def _home_left_row_html(self, row: str) -> str:
-        selected = row.startswith(">")
-        label = row[1:].strip() if selected else row.strip()
-        if label == "...":
-            color = "#777"
-            prefix = ""
-        elif label.startswith("v ") or label.startswith("> "):
-            color = "#150df7"
-            prefix = ""
-        elif label.startswith("+ More"):
-            color = "#f7f7f7"
-            prefix = ""
-        elif label.startswith("[x]"):
-            color = "#f7f7f7"
-            prefix = ""
-            label = "■ " + label[3:].strip()
-        elif label.startswith("[ ]"):
-            color = "#a8a8a8"
-            prefix = ""
-            label = "□ " + label[3:].strip()
-        else:
-            color = "#f7f7f7"
-            prefix = ""
-        background = "#153f8a" if selected else "#000"
-        border = "1px solid #150df7" if selected else "1px solid #000"
-        return (
-            f'<div style="background:{background}; border:{border}; color:{color}; '
-            f'padding:4px 8px; margin:2px 0;">{prefix}{escape(label)}</div>'
-        )
-
-    def _home_tape_label_html(self, row: str, image_path: str | None) -> str:
-        selected = row.startswith(">")
-        label = row[1:].strip() if selected else row.strip()
-        if label == "...":
-            return '<div style="color:#777; padding:4px 10px;">...</div>'
-        background = "#000"
-        color = "#f7f7f7"
-        subtitle_color = "#777"
-        accent = "#1f6dff" if selected else "#000"
-        border = "#150df7" if selected else "#444"
-        title_color = "#150df7" if selected else color
-        title = escape(label)
-        if image_path is not None:
-            image = escape(image_path)
-            return f"""
-            <table width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:8px; background:#000;">
-              <tr>
-                <td width="7" style="background:{accent};"></td>
-                <td style="background:#000; padding-left:7px;">
-                  <img src="{image}" width="450" />
-                </td>
-              </tr>
-            </table>
-            """
-        return f"""
-        <table width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:8px; background:#000;">
-          <tr>
-            <td width="7" style="background:{accent};"></td>
-            <td style="background:{background}; color:{color}; border:1px solid {border}; padding:11px 12px;">
-              <div style="font-size:13pt; color:{title_color};">{title}</div>
-            </td>
-          </tr>
-        </table>
-        """
-
-    def _image_for_visible_row(
-        self,
-        visible_index: int,
-        row: str,
-        view: HomeMenuView,
-    ) -> str | None:
-        label = row[1:].strip() if row.startswith(">") else row.strip()
-        if label == "...":
-            return None
-        if visible_index < 0:
-            return None
-        start = self._visible_window_start(
-            len(view.right_rows),
-            view.right_selected_index,
-        )
-        if start > 0:
-            visible_index -= 1
-        source_index = start + visible_index
-        if source_index < 0 or source_index >= len(view.right_image_paths):
-            return None
-        return view.right_image_paths[source_index]
-
-    def _visible_window_start(self, total_rows: int, selected_index: int) -> int:
-        if total_rows <= HOME_VISIBLE_ROWS:
-            return 0
-        half = HOME_VISIBLE_ROWS // 2
-        return min(
-            max(0, selected_index - half),
-            max(0, total_rows - HOME_VISIBLE_ROWS),
-        )
-
     def _home_menu_summary(self, view: HomeMenuView) -> str:
         rows = view.right_rows if view.focused_column == "right" else view.left_rows
         selected_index = (
@@ -597,34 +1170,6 @@ class QtDisplayVideoAdapter:
             return "POPBUSTER"
         selected_index = min(max(0, selected_index), len(rows) - 1)
         return f"POPBUSTER\n{rows[selected_index]}"
-
-    def _visible_menu_rows(
-        self,
-        items: tuple[str, ...],
-        selected_index: int,
-        *,
-        focused: bool,
-    ) -> list[str]:
-        if not items:
-            return ["  No items found"]
-
-        selected_index = min(max(0, selected_index), len(items) - 1)
-        visible_rows = HOME_VISIBLE_ROWS
-        half_window = visible_rows // 2
-        start = max(0, selected_index - half_window)
-        end = min(len(items), start + visible_rows)
-        start = max(0, end - visible_rows)
-
-        rows: list[str] = []
-        if start > 0:
-            rows.append("  ...")
-        rows.extend(
-            f"{'>' if focused and index == selected_index else ' '} {item}"
-            for index, item in enumerate(items[start:end], start=start)
-        )
-        if end < len(items):
-            rows.append("  ...")
-        return rows
 
     def load(self, path: Path) -> None:
         source = QUrl.fromLocalFile(str(path))
@@ -655,14 +1200,16 @@ class QtDisplayVideoAdapter:
         if self.paused_position_ms is None or self.paused_context is None:
             self.output.hide_volume()
             return
-        self._show_paused_overlay()
+        self.output.hide_volume()
 
     def _clear_playback_feedback(self) -> None:
         self.paused_position_ms = None
         self.paused_duration_ms = 0
         self.paused_context = None
+        self.paused_view = None
         self.volume_notice_timer.stop()
         self.output.hide_volume()
+        self.output.hide_pause_menu()
 
     def _now_playing_text(self, context: PlaybackContext) -> str:
         return "\n".join(
@@ -674,24 +1221,14 @@ class QtDisplayVideoAdapter:
             )
         )
 
-    def _show_paused_overlay(self) -> None:
+    def _show_paused_overlay(self, view: PauseMenuView) -> None:
         if self.paused_context is None or self.paused_position_ms is None:
             return
-        self.output.show_playback_overlay(
-            "\n".join(
-                (
-                    "PAUSED",
-                    self.paused_context.tape.title,
-                    self.paused_context.queue_title,
-                    (
-                        f"{format_position(self.paused_position_ms)} / "
-                        f"{format_position(self.paused_duration_ms)}"
-                        f"    {self.paused_context.item_index} OF "
-                        f"{self.paused_context.item_count}"
-                    ),
-                )
-            ),
-            expanded=True,
+        self.output.show_pause_menu(
+            self.paused_context,
+            view,
+            self.paused_position_ms,
+            self.paused_duration_ms,
         )
 
     def _video_frame_changed(self, frame: QVideoFrame) -> None:
@@ -834,10 +1371,7 @@ class DesktopApp:
         self.adapter.stop()
         self.boot_timer.stop()
         self.controller.state = ApplianceState.IDLE
-        if self.open_menu_on_start:
-            self.controller.open_menu()
-        else:
-            self.controller.display.show_idle()
+        self.controller.open_menu()
 
     def _start_boot_sequence(self) -> None:
         self.playing_app_start_video = False
@@ -920,11 +1454,13 @@ class DesktopApp:
         if self.seek_direction is None:
             return
         self.seek_holding = True
+        if not self.controller.can_scrub():
+            return
         self._scrub_once()
         self.seek_repeat_timer.start()
 
     def _scrub_once(self) -> None:
-        if self.seek_direction is not None:
+        if self.seek_direction is not None and self.controller.can_scrub():
             self.controller.scrub(self.seek_direction)
 
     def _start_rfid_reader(self) -> None:
@@ -961,7 +1497,11 @@ class DesktopApp:
 
         if (
             tag.uid == self.handled_rfid_uid
-            or self.controller.state not in {ApplianceState.IDLE, ApplianceState.ERROR}
+            or self.controller.state not in {
+                ApplianceState.IDLE,
+                ApplianceState.ERROR,
+                ApplianceState.MENU,
+            }
         ):
             return
 

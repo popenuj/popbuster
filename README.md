@@ -8,7 +8,7 @@ The current slice is intentionally small:
 - mocked hardware through keyboard controls
 - boot/loading sequence
 - app-start intro video
-- idle `INSERT TAPE` screen
+- home menu that doubles as the idle screen
 - PHV / Popbuster Home Video bumper
 - local video playback
 - play/pause, eject/back, and resume position
@@ -563,7 +563,7 @@ Validation fails on duplicate IDs, missing video files, bad people/location/occa
 
 ## Video
 
-For current development, the simulated DSI and HDMI windows mirror the same feed. At application startup, Popbuster plays `assets/videos/app_start.mp4` before the text boot/loading sequence when the opening jingle setting is on. If that file is missing or the setting is off, the app skips directly to the text boot sequence. After the text boot sequence, Popbuster opens the home menu instead of waiting on the old `INSERT TAPE` screen.
+For current development, the simulated DSI and HDMI windows mirror the same feed. At application startup, Popbuster plays `assets/videos/app_start.mp4` before the text boot/loading sequence when the opening jingle setting is on. If that file is missing or the setting is off, the app skips directly to the text boot sequence. After the text boot sequence, Popbuster opens the home menu.
 
 For UI iteration, skip the appliance startup sequence and open the home menu immediately:
 
@@ -653,10 +653,10 @@ Popbuster is designed around five physical controls: `Up`, `Down`, `Left`, `Righ
 
 | Physical control | Appliance behavior |
 | --- | --- |
-| `Up` / `Down` | Move through the current menu; adjust playback volume in 5% steps while playing or paused |
-| `Left` | Move from the home result column back to filters, close menus, tap to restart/previous clip, or hold to scrub backward during playback |
-| `Right` | Move from home filters to the result column, tap to skip to the next clip, or hold to scrub forward during playback |
-| `Primary` | Activate the selected menu row; play/pause during playback. Playback briefly shows the clip and tape/filter title; pause keeps that context with elapsed/total time onscreen |
+| `Up` / `Down` | Move through menus; adjust playback volume in 5% steps while playing; move pause-menu selection while paused |
+| `Left` | Move from the home result column back to filters, close menus, tap to restart/previous clip, or hold to scrub backward during playback or pause |
+| `Right` | Move from home filters to the result column, tap to skip to the next clip, or hold to scrub forward during playback or pause |
+| `Primary` | Activate the selected menu row; pause during playback; activate pause-menu actions while paused |
 | Hold `Primary` | Eject the current tape/queue |
 
 For desktop development, focus either Popbuster window and use:
@@ -665,13 +665,15 @@ For desktop development, focus either Popbuster window and use:
 | --- | --- |
 | `I` or `1` | Insert the first available tape |
 | `M`, `Space`, or `Return` | Primary button |
-| `Up` / `Down` | Move menu selection; adjust playback volume while playing or paused |
+| `Up` / `Down` | Move menu selection; adjust playback volume while playing; move pause-menu selection while paused |
 | `Right` | Move to the home result column; tap next clip or hold to scrub forward with a time indicator during playback; in settings, change selected setting immediately |
 | `Left` | Move back to home filters or close menus; tap restart/previous clip or hold to scrub backward with a time indicator during playback; in settings, change selected setting immediately |
 | `E`, `Backspace`, or `Escape` | Primary-button hold / eject |
 | `Q` | Quit |
 
-`Shuffle` is the first home-menu action rather than a dedicated physical button. The home menu starts with semi-expanded filter categories in this order: People, Places, Occasions, Years, Pets. A semi-expanded category shows six values plus `More`; selecting `More` fully expands that category, and selecting the category header collapses or restores it. People and Pets are multi-select; Places, Occasions, and Years are single-select. Multi-select filters are intersections, so selecting John and Gillian shows videos containing both John and Gillian. The right column always starts with `Play all clips` when clips match the current filter state, then lists source tapes with at least one matching clip. Selecting `Play all clips` plays every matching clip; selecting a tape plays only matching clips from that tape. When filters match nothing, the right column shows `Clear filters`.
+The home menu starts with semi-expanded filter categories in this order: People, Places, Occasions, Years, Pets. A semi-expanded category shows six values plus `More`; selecting `More` fully expands that category, and selecting the category header collapses or restores it. People and Pets are multi-select; Places, Occasions, and Years are single-select. Multi-select filters are intersections, so selecting John and Gillian shows videos containing both John and Gillian. The right column always starts with `Play all clips` when clips match the current filter state, then lists source tapes with at least one matching clip. Selecting `Play all clips` plays every matching clip; selecting a tape plays only matching clips from that tape. When filters match nothing, the right column shows `Clear filters`.
+
+On the pause screen, `Chapters` browses the current playback queue. In that chapter browser, `Left` goes back, `Right` opens chapter metadata, `Primary` jumps to the highlighted clip, and held arrows intentionally do nothing because the video preview is not visible there.
 
 Videos can include an optional integer `order` field in `assets/library/videos.yml`. Playback uses that value first, then falls back to the YAML file order for clips without an explicit order.
 
@@ -739,7 +741,7 @@ This never writes the manufacturer block (`0`) or a sector-trailer block. The ta
 
 ### RC522 Fob As A Tape
 
-The current MIFARE Classic test fob is provisioned as `PB1:TEST`. That payload is mapped in `assets/library/tapes.yml` to the `Rinaldi Popenuck 1996` source-tape collection, so placing the fob on the reader from Popbuster's `INSERT TAPE` screen starts that collection just like a physical tape.
+The current MIFARE Classic test fob is provisioned as `PB1:TEST`. That payload is mapped in `assets/library/tapes.yml` to the `Rinaldi Popenuck 1996` source-tape collection, so placing the fob on the reader from Popbuster's home screen starts that collection just like a physical tape.
 
 After deploying the application, install the small boot service that holds RC522 `RST` (GPIO25) high before the kiosk session starts:
 
@@ -791,7 +793,7 @@ This is the shared working list for Popbuster. Keep it practical and revise it w
 - [x] Add clearer now-playing status: clip title, tape/filter title, and position in queue.
 - [x] Add on-screen pause state or a subtle paused indicator.
 - [x] Use `Left` tap for restart/previous, with hold for backward scrubbing.
-- [x] Open the home menu after startup; keep shuffle as an explicit menu item.
+- [x] Open the home menu after startup; use `Play all clips` as the broad playback action.
 
 ### Screen Design Inventory
 
@@ -800,7 +802,7 @@ This is the shared working list for Popbuster. Keep it practical and revise it w
 - [ ] Design Tape Browser.
 - [ ] Design Filter Browser.
 - [ ] Design Playback.
-- [ ] Design Pause / Scrub Overlay from `docs/design/pause-menu-north-star.png`.
+- [x] Design first-pass Pause / Scrub Overlay from `docs/design/pause-menu-north-star.png`.
 - [ ] Design Memory Assist TV Screen.
 - [ ] Design Memory Assist Web UI.
 - [ ] Design Settings.
@@ -824,7 +826,7 @@ This is the shared working list for Popbuster. Keep it practical and revise it w
 - [ ] Decide where commercials live in metadata and whether they can be filtered or tape-specific.
 - [x] Add support for a PHV bumper before a tape/filter queue without replaying it between every clip.
 - [x] Use per-clip resume positions.
-- [ ] Add a clean end-of-queue screen instead of dropping directly to `INSERT TAPE`.
+- [ ] Add a clean end-of-queue treatment after playback returns to the home menu.
 
 ### Capture And Catalog Workflow
 

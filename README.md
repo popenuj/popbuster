@@ -264,6 +264,27 @@ POPBUSTER_FULLSCREEN=0 POPBUSTER_SINGLE_DISPLAY=0 scripts/run-pi
 
 The default macOS/development mode still opens two mirrored windows. Pi mode uses one fullscreen window on the active 800x480 DSI display, hides the cursor, and uses tighter text padding for the smaller screen.
 
+### Wi-Fi Setup Service
+
+Popbuster's phone-first onboarding service is intentionally separate from the TV UI. It scans nearby networks before creating a temporary `Popbuster Setup` WPA2 access point, then serves a small local setup page at `http://10.42.0.1:8080`. The phone joins that temporary network, chooses the household Wi-Fi network, and supplies its password. NetworkManager saves the resulting connection; Popbuster can then use the household network for future software updates.
+
+Develop the phone page on macOS without Pi hardware:
+
+```bash
+cd "/Users/jonathanpopenuck/Desktop/Manor Lords/ManorLords/Popbuster"
+source .venv/bin/activate
+popbuster-wifi-setup --demo --host 127.0.0.1
+```
+
+For a Pi integration test, start a temporary access point using a unique password. This intentionally disconnects the Pi from its current Wi-Fi network while setup mode is active:
+
+```bash
+cd ~/popbuster
+scripts/start-wifi-setup --setup-password "choose-a-unique-password"
+```
+
+Join `Popbuster Setup` from a phone, then open `http://10.42.0.1:8080`. Stopping the service removes the temporary NetworkManager connection. The eventual TV settings screen will generate/show the setup credentials and QR code; that activation UI is still pending.
+
 ### Pi DSI Display
 
 The Waveshare 4.3-inch 800x480 non-touch DSI display should be configured explicitly instead of relying on Raspberry Pi OS display auto-detection. Auto-detect worked intermittently after kernel/initramfs updates, and warm reboots could come back headless.

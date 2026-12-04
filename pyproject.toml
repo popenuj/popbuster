@@ -15,6 +15,7 @@ dependencies = [
 
 [project.scripts]
 popbuster = "popbuster.__main__:main"
+popbuster-wifi-setup = "popbuster.wifi_setup:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/popbuster"]

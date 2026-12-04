@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+cd "${PROJECT_ROOT}"
+source .venv/bin/activate
+
+exec python -m popbuster.wifi_setup --start-setup-network "$@"

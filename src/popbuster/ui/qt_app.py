@@ -477,8 +477,8 @@ class PauseMenuWidget(QWidget):
     def _paint_header(self, painter: QPainter, rect: QRect) -> None:
         if self.context is None:
             return
-        inset_x = self._scaled(8, 12)
-        inset_y = self._scaled(4, 7)
+        inset_x = self._scaled(6, 9)
+        inset_y = self._scaled(8, 12)
         status_width = self._scaled(150, 220)
         text_rect = QRect(
             rect.left() + inset_x,
@@ -499,7 +499,7 @@ class PauseMenuWidget(QWidget):
         painter.setPen(BLUE)
         title_rect = QRect(
             text_rect.left(),
-            rect.top(),
+            text_rect.top(),
             text_rect.width(),
             self._scaled(20, 27),
         )
@@ -534,8 +534,9 @@ class PauseMenuWidget(QWidget):
         )
 
         painter.setPen(MUTED)
+        status_inset = self._scaled(10, 18)
         painter.drawText(
-            rect,
+            rect.adjusted(status_inset, 0, -status_inset, 0),
             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
             f"PAUSED    {QTime.currentTime().toString('h:mm AP')}",
         )
@@ -604,13 +605,14 @@ class PauseMenuWidget(QWidget):
 
         painter.setFont(appliance_font(self._font_size(8, 11)))
         painter.setPen(MUTED)
+        scrub_text_inset = self._scaled(18, 28)
         painter.drawText(
-            scrub_rect.adjusted(self._scaled(12, 16), 0, 0, 0),
+            scrub_rect.adjusted(scrub_text_inset, 0, -scrub_text_inset, 0),
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
             f"STEREO / {format_position(self.position_ms)} / {format_position(self.duration_ms)}",
         )
         painter.drawText(
-            scrub_rect.adjusted(0, 0, self._scaled(-12, -16), 0),
+            scrub_rect.adjusted(scrub_text_inset, 0, -scrub_text_inset, 0),
             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
             f"CLIP {self.context.item_index} OF {self.context.item_count}",
         )

@@ -39,6 +39,15 @@ class PauseMenuView:
     chapter_detail_rows: tuple[str, ...] = ()
 
 
+@dataclass(frozen=True)
+class WifiSetupView:
+    """The temporary network details shown on the TV during phone onboarding."""
+
+    ssid: str
+    password: str
+    url: str
+
+
 class DisplayPort(Protocol):
     def show_boot(self, message: str) -> None: ...
 
@@ -66,6 +75,8 @@ class DisplayPort(Protocol):
 
     def show_settings(self, config: AppConfig, selected_index: int) -> None: ...
 
+    def show_wifi_setup(self, view: WifiSetupView) -> None: ...
+
     def show_tapes(self, items: tuple[str, ...], selected_index: int) -> None: ...
 
     def show_video_filters(self, items: tuple[str, ...], selected_index: int) -> None: ...
@@ -89,3 +100,11 @@ class VideoPort(Protocol):
     def duration_ms(self) -> int: ...
 
     def set_volume(self, volume: float) -> None: ...
+
+
+class WifiSetupPort(Protocol):
+    """Starts and stops the temporary phone onboarding service."""
+
+    def start(self) -> WifiSetupView: ...
+
+    def stop(self) -> None: ...

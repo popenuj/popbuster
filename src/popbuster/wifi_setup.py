@@ -4,6 +4,7 @@ import argparse
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import signal
 import threading
 from typing import Any
 
@@ -151,9 +152,19 @@ def main() -> int:
         print(f"Join {args.setup_ssid!r}, then open {setup_url}", flush=True)
     else:
         print(f"Popbuster Wi-Fi setup available at http://{args.host}:{server.port}", flush=True)
+    stopped = threading.Event()
+
+    def stop_handler(signum: int, frame: object) -> None:
+        del signum, frame
+        stopped.set()
+
+    previous_sigterm_handler = signal.signal(signal.SIGTERM, stop_handler)
     try:
-        threading.Event().wait()
+        stopped.wait()
     except KeyboardInterrupt:
+        pass
+    finally:
+        signal.signal(signal.SIGTERM, previous_sigterm_handler)
         server.stop()
         wifi.stop_setup_network()
     return 0

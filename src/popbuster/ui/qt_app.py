@@ -31,8 +31,9 @@ from popbuster.adapters.rc522 import RC522TapeReader, RC522Unavailable, rc522_av
 from popbuster.catalog import TapeCatalog
 from popbuster.config import AppConfig, ConfigStore
 from popbuster.input import InputAction
-from popbuster.ports import HomeMenuView, PauseMenuView, PlaybackContext
+from popbuster.ports import HomeMenuView, PauseMenuView, PlaybackContext, WifiSetupView
 from popbuster.resume import ResumeStore
+from popbuster.wifi_launcher import WifiSetupLauncher
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -1101,11 +1102,32 @@ class QtDisplayVideoAdapter:
         commercials = "On" if config.commercials_enabled else "Off"
         opening_jingle = "On" if config.opening_jingle_enabled else "Off"
         rows = (
-            f"{'>' if selected_index == 0 else ' '} Opening jingle   {opening_jingle}",
-            f"{'>' if selected_index == 1 else ' '} Commercials      {commercials}",
-            f"{'>' if selected_index == 2 else ' '} Back",
+            f"{'>' if selected_index == 0 else ' '} Wi-Fi setup",
+            f"{'>' if selected_index == 1 else ' '} Opening jingle   {opening_jingle}",
+            f"{'>' if selected_index == 2 else ' '} Commercials      {commercials}",
+            f"{'>' if selected_index == 3 else ' '} Back",
         )
         self.show_status("\n".join(("Settings", *rows)))
+
+    def show_wifi_setup(self, view: WifiSetupView) -> None:
+        self.show_status(
+            "\n".join(
+                (
+                    "WI-FI SETUP",
+                    "",
+                    "On your phone, join:",
+                    view.ssid,
+                    "",
+                    "Password:",
+                    view.password,
+                    "",
+                    "Then open:",
+                    view.url.removeprefix("http://"),
+                    "",
+                    "Select or Left to close",
+                )
+            )
+        )
 
     def show_tapes(self, items: tuple[str, ...], selected_index: int) -> None:
         self.show_status(
@@ -1280,7 +1302,9 @@ class DesktopApp:
             config_store=ConfigStore(CONFIG_PATH),
             display=self.adapter,
             video=self.adapter,
+            wifi_setup=WifiSetupLauncher(PROJECT_ROOT),
         )
+        self.qt.aboutToQuit.connect(self.controller.shutdown)
 
         self.boot_index = 0
         self.boot_timer = QTimer()

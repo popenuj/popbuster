@@ -283,7 +283,15 @@ cd ~/popbuster
 scripts/start-wifi-setup --setup-password "choose-a-unique-password"
 ```
 
-Join `Popbuster Setup` from a phone, then open `http://10.42.0.1:8080`. Stopping the service removes the temporary NetworkManager connection. The eventual TV settings screen will generate/show the setup credentials and QR code; that activation UI is still pending.
+Join `Popbuster Setup` from a phone, then open `http://10.42.0.1:8080`. Stopping the service removes the temporary NetworkManager connection. The TV's `Settings > Wi-Fi setup` screen generates and displays the temporary network password and local URL; QR-code presentation is still pending.
+
+### Remote Library Delivery
+
+Google Drive is Popbuster's canonical remote library. It holds the master, shareable home-video files so the family can watch them without using a Popbuster TV.
+
+Each Popbuster unit will authenticate to a small delivery service with its own revocable device token. That service reads the approved catalog and media from Drive, returns only the updates needed by that device, and records download acknowledgements. The appliance never receives a Google credential that can browse the whole family library.
+
+When a tape UID is not available locally, Popbuster should first check for updates when it has Wi-Fi. If it does not have Wi-Fi, it should offer the phone-first Wi-Fi setup flow. After a successful update, it rechecks the tape UID; a UID still absent from the refreshed catalog leads to the friendly support screen.
 
 ### Pi DSI Display
 
@@ -800,7 +808,7 @@ Popbuster begins at full application volume and remembers remote volume changes 
 6. Save resume positions in `~/.popbuster/resume_positions.json`.
 7. Document setup, controls, and future hardware replacement points.
 
-Future milestones can add RFID readers, IR remote mapping, GPIO status LED/microswitch adapters, systemd unit files, Pi display routing, Setup Tape provisioning, package download/cache logic, and a GitHub-backed software update check that runs when the appliance has Wi-Fi available.
+Future milestones can add GPIO status LED/microswitch adapters, systemd unit files, Pi display routing, package download/cache logic, and Google Drive-backed delivery checks when the appliance has Wi-Fi available.
 
 ## Living Todo
 
@@ -862,8 +870,8 @@ This is the shared working list for Popbuster. Keep it practical and revise it w
 - [ ] Set a DHCP reservation for the prototype Pi or otherwise make it easier to find on the network.
 - [ ] Add SSH/deploy troubleshooting notes for stale `.local` names and changing IP addresses.
 - [ ] Add a fast preflight to `scripts/deploy-pi` so SSH failures time out quickly with a helpful message.
-- [ ] Decide whether the Pi should self-update from GitHub on boot or via a manual update command.
-- [ ] Design the V1 Wi-Fi story for gift units: preconfigured home Wi-Fi first, with future Setup Tape or local `Popbuster Setup` access point support.
+- [ ] Add automatic delivery-service checks after a successful Wi-Fi connection and when a locally unavailable tape is scanned.
+- [x] Design the V1 Wi-Fi story for gift units: a local `Popbuster Setup` access point and phone-first setup page.
 - [ ] Add a `scripts/pi-doctor` command to report display, SSH, kiosk, Python, and Popbuster service status.
 - [ ] Keep Plymouth on the stable spinner unless a custom splash becomes reliable.
 - [ ] Revisit app-owned startup polish: static frame/loop, app-start video, then boot messages.
@@ -881,11 +889,13 @@ This is the shared working list for Popbuster. Keep it practical and revise it w
 
 ### Update And Package Delivery
 
-- [ ] Define a local cache/package format for future video drops.
-- [ ] Decide where remote packages live and how devices authenticate to download them.
-- [ ] Add unknown-tape handling for recognized update/package tapes.
+- [x] Choose Google Drive as the canonical remote library and human-shareable archive.
+- [x] Decide that units use individual revocable delivery-service tokens rather than broad Google Drive credentials.
+- [ ] Define the delivery-service manifest, device registration, and acknowledgement format.
+- [ ] Define a local cache/package format for catalog, application, and future video drops.
+- [ ] Add update checks for locally unavailable tape UIDs, then retry the RFID lookup after a successful refresh.
 - [ ] Add a friendly support/error screen for missing videos or failed downloads.
-- [ ] Decide whether successful downloads should be reported back for simple delivery tracking.
+- [ ] Record successful device download acknowledgements through the delivery service.
 
 ### Gift-Unit Prep
 

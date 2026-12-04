@@ -7,7 +7,14 @@ from pathlib import Path
 from popbuster.catalog import Tape, TapeCatalog
 from popbuster.config import AppConfig, ConfigStore
 from popbuster.input import InputAction
-from popbuster.ports import DisplayPort, HomeMenuView, PauseMenuView, PlaybackContext, VideoPort
+from popbuster.ports import (
+    DisplayPort,
+    HomeMenuView,
+    PauseMenuView,
+    PlaybackContext,
+    VideoPort,
+    WifiSetupPort,
+)
 from popbuster.resume import ResumeStore
 
 
@@ -20,6 +27,7 @@ class ApplianceState(Enum):
     MENU = auto()
     TAPES = auto()
     SETTINGS = auto()
+    WIFI_SETUP = auto()
     VIDEO_FILTERS = auto()
     FILTER_VALUES = auto()
     ERROR = auto()
@@ -33,9 +41,10 @@ BOOT_MESSAGES = (
     "READY.",
 )
 
-SETTINGS_COUNT = 2
-OPENING_JINGLE_SETTING = 0
-COMMERCIALS_SETTING = 1
+SETTINGS_COUNT = 3
+WIFI_SETUP_SETTING = 0
+OPENING_JINGLE_SETTING = 1
+COMMERCIALS_SETTING = 2
 MENU_ITEMS = ("Tapes", "Video filters", "Shuffle all videos", "Settings")
 BACK_ITEM = "Back"
 CLOSE_ITEM = "Close"
@@ -81,6 +90,7 @@ class PopbusterController:
         config_store: ConfigStore,
         display: DisplayPort,
         video: VideoPort,
+        wifi_setup: WifiSetupPort,
     ) -> None:
         self.catalog = catalog
         self.resume_store = resume_store
@@ -88,6 +98,7 @@ class PopbusterController:
         self.config: AppConfig = config_store.load()
         self.display = display
         self.video = video
+        self.wifi_setup = wifi_setup
         self.video.set_volume(self.config.playback_volume_percent / 100)
         self.state = ApplianceState.BOOTING
         self.current_tape: Tape | None = None
@@ -242,7 +253,9 @@ class PopbusterController:
         self.display.show_volume(volume)
 
     def _handle_left(self) -> None:
-        if self.state == ApplianceState.SETTINGS:
+        if self.state == ApplianceState.WIFI_SETUP:
+            self.close_wifi_setup()
+        elif self.state == ApplianceState.SETTINGS:
             self.adjust_selected_setting(-1)
         elif self.state == ApplianceState.PAUSED and self.pause_menu_mode == PAUSE_MODE_CHAPTERS:
             if self.pause_chapter_detail_visible:
@@ -287,7 +300,9 @@ class PopbusterController:
             self.activate_menu_selection()
 
     def _handle_primary(self) -> None:
-        if self.state in {ApplianceState.IDLE, ApplianceState.ERROR}:
+        if self.state == ApplianceState.WIFI_SETUP:
+            self.close_wifi_setup()
+        elif self.state in {ApplianceState.IDLE, ApplianceState.ERROR}:
             self.open_menu()
         elif self.state in {
             ApplianceState.MENU,
@@ -494,10 +509,15 @@ class PopbusterController:
             if self.selected_setting >= SETTINGS_COUNT:
                 self.close_menu()
                 return
+            if self.selected_setting == WIFI_SETUP_SETTING:
+                self.open_wifi_setup()
+                return
             self.adjust_selected_setting(1)
 
     def adjust_selected_setting(self, direction: int) -> None:
         if self.state != ApplianceState.SETTINGS:
+            return
+        if self.selected_setting == WIFI_SETUP_SETTING:
             return
         if self.selected_setting == OPENING_JINGLE_SETTING:
             self.config.opening_jingle_enabled = not self.config.opening_jingle_enabled
@@ -506,7 +526,31 @@ class PopbusterController:
         self.config_store.save(self.config)
         self.display.show_settings(self.config, self.selected_setting)
 
+    def open_wifi_setup(self) -> None:
+        if self.state != ApplianceState.SETTINGS:
+            return
+        try:
+            view = self.wifi_setup.start()
+        except OSError as error:
+            self._error(f"WI-FI SETUP FAILED: {error}")
+            return
+        self.state = ApplianceState.WIFI_SETUP
+        self.display.show_wifi_setup(view)
+
+    def close_wifi_setup(self) -> None:
+        if self.state != ApplianceState.WIFI_SETUP:
+            return
+        self.wifi_setup.stop()
+        self.state = ApplianceState.SETTINGS
+        self.display.show_settings(self.config, self.selected_setting)
+
+    def shutdown(self) -> None:
+        self.wifi_setup.stop()
+
     def eject(self) -> None:
+        if self.state == ApplianceState.WIFI_SETUP:
+            self.close_wifi_setup()
+            return
         if self.state in {
             ApplianceState.MENU,
             ApplianceState.TAPES,

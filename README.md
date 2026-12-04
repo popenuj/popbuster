@@ -147,7 +147,7 @@ Expected: an enabled `DSI-1` output at `800x480`. If you see `NOOP-1 "Headless o
 8. Deploy Popbuster from the Mac.
 
 ```bash
-cd "/Users/jonathanpopenuck/Desktop/Manor Lords/ManorLords/Popbuster"
+cd "$HOME/Documents/Popbuster"
 PI_HOST=popbuster.local scripts/deploy-pi
 ```
 
@@ -271,7 +271,7 @@ Popbuster's phone-first onboarding service is intentionally separate from the TV
 Develop the phone page on macOS without Pi hardware:
 
 ```bash
-cd "/Users/jonathanpopenuck/Desktop/Manor Lords/ManorLords/Popbuster"
+cd "$HOME/Documents/Popbuster"
 source .venv/bin/activate
 popbuster-wifi-setup --demo --host 127.0.0.1
 ```

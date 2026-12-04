@@ -623,11 +623,11 @@ Then cut and catalog the batch:
 scripts/cut-clip-batch popenucks_december_1991_summer_1993
 ```
 
-The batch script defaults to a per-tape folder under `~/Desktop/home videos/`:
+The batch script defaults to a per-tape folder on the external capture SSD:
 
 ```text
-~/Desktop/home videos/<tape_id>/<tape_id>.mkv
-~/Desktop/home videos/<tape_id>/<tape_id>.csv
+/Volumes/2TB Ex SSD/<tape_id>/<tape_id>.mkv
+/Volumes/2TB Ex SSD/<tape_id>/<tape_id>.csv
 ```
 
 It writes each clip to `assets/videos/home_videos/<tape_id>/<id>.mp4`, computes duration from the start/stop times, appends records to `assets/library/videos.yml`, and runs `scripts/validate-library`. Use `--dry-run` to preview the cut commands and YAML without writing files.
@@ -635,7 +635,7 @@ It writes each clip to `assets/videos/home_videos/<tape_id>/<id>.mp4`, computes 
 If the files do not use the tape id as their name, pass them explicitly:
 
 ```bash
-scripts/cut-clip-batch popenucks_december_1991_summer_1993 --input "~/Desktop/home videos/raw/capture.mkv" --csv "~/Desktop/home videos/raw/clips.csv"
+scripts/cut-clip-batch popenucks_december_1991_summer_1993 --input "/Volumes/2TB Ex SSD/raw/capture.mkv" --csv "/Volumes/2TB Ex SSD/raw/clips.csv"
 ```
 
 Suggested clip paths:
@@ -852,7 +852,7 @@ This is the shared working list for Popbuster. Keep it practical and revise it w
 ### Capture And Catalog Workflow
 
 - [ ] Keep clipping and cataloging VHS captures into `assets/library/videos.yml`.
-- [ ] Add a helper to create `~/Desktop/home videos/<tape_id>/` with starter CSV/tape metadata.
+- [ ] Add a helper to create `/Volumes/2TB Ex SSD/<tape_id>/` with starter CSV/tape metadata.
 - [x] Establish `unknown` and `miscellaneous` metadata conventions for places and occasions.
 - [ ] Add enough curated metadata to make People, Places, Occasion, Year, and Pets filters feel worthwhile.
 - [ ] Decide whether real home-video files remain ignored in Git long term or move to a separate package/storage workflow.

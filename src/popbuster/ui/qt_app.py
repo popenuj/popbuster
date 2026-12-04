@@ -30,9 +30,11 @@ from popbuster.app import ApplianceState, PopbusterController
 from popbuster.adapters.rc522 import RC522TapeReader, RC522Unavailable, rc522_available
 from popbuster.catalog import TapeCatalog
 from popbuster.config import AppConfig, ConfigStore
+from popbuster.delivery import UnconfiguredLibraryUpdater
 from popbuster.input import InputAction
 from popbuster.ports import HomeMenuView, PauseMenuView, PlaybackContext, WifiSetupView
 from popbuster.resume import ResumeStore
+from popbuster.wifi import DemoWifi, NetworkManagerWifi
 from popbuster.wifi_launcher import WifiSetupLauncher
 
 
@@ -1303,8 +1305,16 @@ class DesktopApp:
             display=self.adapter,
             video=self.adapter,
             wifi_setup=WifiSetupLauncher(PROJECT_ROOT),
+            wifi=DemoWifi() if sys.platform == "darwin" else NetworkManagerWifi(),
+            library_updater=UnconfiguredLibraryUpdater(),
+            catalog_loader=load_catalog,
         )
         self.qt.aboutToQuit.connect(self.controller.shutdown)
+
+        self.background_timer = QTimer()
+        self.background_timer.setInterval(1_000)
+        self.background_timer.timeout.connect(self.controller.poll_background)
+        self.background_timer.start()
 
         self.boot_index = 0
         self.boot_timer = QTimer()

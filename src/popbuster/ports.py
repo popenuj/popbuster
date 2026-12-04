@@ -48,6 +48,15 @@ class WifiSetupView:
     url: str
 
 
+@dataclass(frozen=True)
+class LibraryRefreshResult:
+    """Outcome of asking the delivery service for the latest local library."""
+
+    succeeded: bool
+    updated: bool = False
+    detail: str = ""
+
+
 class DisplayPort(Protocol):
     def show_boot(self, message: str) -> None: ...
 
@@ -108,3 +117,9 @@ class WifiSetupPort(Protocol):
     def start(self) -> WifiSetupView: ...
 
     def stop(self) -> None: ...
+
+
+class LibraryUpdaterPort(Protocol):
+    """Refreshes the local catalog and media cache from the delivery service."""
+
+    def refresh(self) -> LibraryRefreshResult: ...

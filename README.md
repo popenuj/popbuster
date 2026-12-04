@@ -293,6 +293,8 @@ Each Popbuster unit will authenticate to a small delivery service with its own r
 
 When a tape UID is not available locally, Popbuster should first check for updates when it has Wi-Fi. If it does not have Wi-Fi, it should offer the phone-first Wi-Fi setup flow. After a successful update, it rechecks the tape UID; a UID still absent from the refreshed catalog leads to the friendly support screen.
 
+The appliance controller already owns this Wi-Fi-triggered retry flow. Its current delivery adapter is intentionally disabled until the Drive-backed service and manifest format are implemented, so the gift units cannot accidentally rely on an unauthenticated or broad-credential download path.
+
 ### Pi DSI Display
 
 The Waveshare 4.3-inch 800x480 non-touch DSI display should be configured explicitly instead of relying on Raspberry Pi OS display auto-detection. Auto-detect worked intermittently after kernel/initramfs updates, and warm reboots could come back headless.
@@ -893,7 +895,8 @@ This is the shared working list for Popbuster. Keep it practical and revise it w
 - [x] Decide that units use individual revocable delivery-service tokens rather than broad Google Drive credentials.
 - [ ] Define the delivery-service manifest, device registration, and acknowledgement format.
 - [ ] Define a local cache/package format for catalog, application, and future video drops.
-- [ ] Add update checks for locally unavailable tape UIDs, then retry the RFID lookup after a successful refresh.
+- [x] Add the controller flow for locally unavailable tape UIDs: connect Wi-Fi, refresh, then retry the RFID lookup.
+- [ ] Implement the Drive-backed delivery adapter for that controller flow.
 - [ ] Add a friendly support/error screen for missing videos or failed downloads.
 - [ ] Record successful device download acknowledgements through the delivery service.
 

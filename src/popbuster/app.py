@@ -3,6 +3,7 @@ from __future__ import annotations
 import random
 from enum import Enum, auto
 from pathlib import Path
+from typing import Callable
 
 from popbuster.catalog import Tape, TapeCatalog
 from popbuster.config import AppConfig, ConfigStore
@@ -10,12 +11,14 @@ from popbuster.input import InputAction
 from popbuster.ports import (
     DisplayPort,
     HomeMenuView,
+    LibraryUpdaterPort,
     PauseMenuView,
     PlaybackContext,
     VideoPort,
     WifiSetupPort,
 )
 from popbuster.resume import ResumeStore
+from popbuster.wifi import WifiPort
 
 
 class ApplianceState(Enum):
@@ -91,6 +94,9 @@ class PopbusterController:
         display: DisplayPort,
         video: VideoPort,
         wifi_setup: WifiSetupPort,
+        wifi: WifiPort,
+        library_updater: LibraryUpdaterPort,
+        catalog_loader: Callable[[], TapeCatalog],
     ) -> None:
         self.catalog = catalog
         self.resume_store = resume_store
@@ -99,6 +105,9 @@ class PopbusterController:
         self.display = display
         self.video = video
         self.wifi_setup = wifi_setup
+        self.wifi = wifi
+        self.library_updater = library_updater
+        self.catalog_loader = catalog_loader
         self.video.set_volume(self.config.playback_volume_percent / 100)
         self.state = ApplianceState.BOOTING
         self.current_tape: Tape | None = None
@@ -125,6 +134,9 @@ class PopbusterController:
             for category_id in HOME_FILTER_ORDER
         }
         self.active_home_filters: dict[str, tuple[str | int, ...]] = {}
+        self.pending_rfid_tag: tuple[str, str | None] | None = None
+        self.wifi_setup_return_state = ApplianceState.SETTINGS
+        self.last_wifi_connected: bool | None = None
 
     def boot_message(self, index: int) -> bool:
         if index >= len(BOOT_MESSAGES):
@@ -170,10 +182,13 @@ class PopbusterController:
             tape_id = self.catalog.tape_id_for_rfid_payload(payload)
         if tape_id is None:
             if self.state in {ApplianceState.IDLE, ApplianceState.ERROR, ApplianceState.MENU}:
-                self._error("UNKNOWN TAPE")
+                self._request_library_refresh(uid, payload)
             return
         print(f"popbuster: recognized RFID UID {uid!r} as {tape_id}", flush=True)
-        self.insert_tape(tape_id)
+        if self.catalog.queue_for_tape(tape_id):
+            self.insert_tape(tape_id)
+        elif self.state in {ApplianceState.IDLE, ApplianceState.ERROR, ApplianceState.MENU}:
+            self._request_library_refresh(uid, payload)
 
     def start_shuffle_playback(self) -> None:
         if self.state not in {ApplianceState.IDLE, ApplianceState.ERROR, ApplianceState.MENU}:
@@ -526,14 +541,15 @@ class PopbusterController:
         self.config_store.save(self.config)
         self.display.show_settings(self.config, self.selected_setting)
 
-    def open_wifi_setup(self) -> None:
-        if self.state != ApplianceState.SETTINGS:
+    def open_wifi_setup(self, *, return_state: ApplianceState = ApplianceState.SETTINGS) -> None:
+        if self.state not in {ApplianceState.SETTINGS, ApplianceState.IDLE, ApplianceState.MENU, ApplianceState.ERROR}:
             return
         try:
             view = self.wifi_setup.start()
         except OSError as error:
             self._error(f"WI-FI SETUP FAILED: {error}")
             return
+        self.wifi_setup_return_state = return_state
         self.state = ApplianceState.WIFI_SETUP
         self.display.show_wifi_setup(view)
 
@@ -541,11 +557,85 @@ class PopbusterController:
         if self.state != ApplianceState.WIFI_SETUP:
             return
         self.wifi_setup.stop()
-        self.state = ApplianceState.SETTINGS
-        self.display.show_settings(self.config, self.selected_setting)
+        self.pending_rfid_tag = None
+        self._return_from_wifi_setup()
+
+    def poll_background(self) -> None:
+        """React to household Wi-Fi becoming available without interrupting playback."""
+        status = self.wifi.status()
+        connected_to_household_wifi = (
+            status.connected and status.ssid != "popbuster-setup"
+        )
+        if self.state == ApplianceState.WIFI_SETUP:
+            if not connected_to_household_wifi:
+                return
+            self.wifi_setup.stop()
+            self.state = self.wifi_setup_return_state
+            if self.pending_rfid_tag is not None:
+                self._refresh_pending_library()
+            else:
+                self._return_from_wifi_setup()
+                self._refresh_connected_library()
+            self.last_wifi_connected = True
+            return
+
+        if self.last_wifi_connected is False and connected_to_household_wifi:
+            self._refresh_connected_library()
+        self.last_wifi_connected = connected_to_household_wifi
 
     def shutdown(self) -> None:
         self.wifi_setup.stop()
+
+    def _request_library_refresh(self, uid: str, payload: str | None) -> None:
+        self.pending_rfid_tag = (uid, payload)
+        status = self.wifi.status()
+        if status.connected and status.ssid != "popbuster-setup":
+            self._refresh_pending_library()
+            return
+        self.open_wifi_setup(return_state=self.state)
+
+    def _refresh_pending_library(self) -> None:
+        if self.pending_rfid_tag is None:
+            return
+        uid, payload = self.pending_rfid_tag
+        self.display.show_status("CHECKING FOR TAPE UPDATES...")
+        result = self.library_updater.refresh()
+        if not result.succeeded:
+            self.pending_rfid_tag = None
+            self._error(f"UPDATE CHECK FAILED: {result.detail}")
+            return
+
+        self.catalog = self.catalog_loader()
+        self.pending_rfid_tag = None
+        tape_id = self.catalog.tape_id_for_rfid_uid(uid)
+        if tape_id is None and payload is not None:
+            tape_id = self.catalog.tape_id_for_rfid_payload(payload)
+        if tape_id is not None and self.catalog.queue_for_tape(tape_id):
+            self.insert_tape(tape_id)
+            return
+        self._error("TAPE NOT AVAILABLE\nCALL CUSTOMER SUPPORT")
+
+    def _refresh_connected_library(self) -> None:
+        """Refresh silently after ordinary Wi-Fi setup or a reconnection."""
+        result = self.library_updater.refresh()
+        if result.succeeded:
+            self.catalog = self.catalog_loader()
+            print(
+                f"popbuster: library refresh complete; updated={result.updated}",
+                flush=True,
+            )
+        else:
+            print(
+                f"popbuster: library refresh skipped: {result.detail}",
+                flush=True,
+            )
+
+    def _return_from_wifi_setup(self) -> None:
+        self.state = self.wifi_setup_return_state
+        if self.state == ApplianceState.SETTINGS:
+            self.display.show_settings(self.config, self.selected_setting)
+        else:
+            self._show_idle_home_menu()
 
     def eject(self) -> None:
         if self.state == ApplianceState.WIFI_SETUP:

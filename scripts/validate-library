@@ -160,7 +160,11 @@ def validate_tape_records(raw_tapes: list[dict[str, Any]], errors: list[str]) ->
     add_duplicate_errors("tape", ids, errors)
     rfid_payloads = [str(tape.get("rfid_payload", "")) for tape in raw_tapes]
     add_duplicate_errors("RFID payload", rfid_payloads, errors)
-    rfid_uids = [str(tape.get("rfid_uid", "")).upper() for tape in raw_tapes]
+    rfid_uids = [
+        str(uid).upper()
+        for tape in raw_tapes
+        for uid in rfid_uid_values(tape)
+    ]
     add_duplicate_errors("RFID UID", rfid_uids, errors)
 
     for index, tape in enumerate(raw_tapes, start=1):
@@ -177,10 +181,12 @@ def validate_tape_records(raw_tapes: list[dict[str, Any]], errors: list[str]) ->
         if rfid_payload is not None and (not isinstance(rfid_payload, str) or not rfid_payload.strip()):
             errors.append(f"{label}: rfid_payload must be a non-empty string")
 
-        rfid_uid = tape.get("rfid_uid")
-        if rfid_uid is not None:
+        raw_uids = tape.get("rfid_uids")
+        if raw_uids is not None and not isinstance(raw_uids, list):
+            errors.append(f"{label}: rfid_uids must be a list")
+        for rfid_uid in rfid_uid_values(tape):
             if not isinstance(rfid_uid, str) or not RFID_UID_PATTERN.match(rfid_uid):
-                errors.append(f"{label}: rfid_uid must use uppercase hex bytes separated by colons")
+                errors.append(f"{label}: rfid_uids must use uppercase hex bytes separated by colons")
 
         filters = tape.get("filters")
         if filters is None:
@@ -246,6 +252,14 @@ def as_list(values: Any) -> list[Any]:
     if isinstance(values, tuple):
         return list(values)
     return [values]
+
+
+def rfid_uid_values(tape: dict[str, Any]) -> list[Any]:
+    """Return canonical UID values, accepting the retired singular key briefly."""
+    values = tape.get("rfid_uids")
+    if values is None and tape.get("rfid_uid") is not None:
+        values = [tape["rfid_uid"]]
+    return as_list(values)
 
 
 def is_int_like(value: Any) -> bool:

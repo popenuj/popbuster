@@ -1,6 +1,7 @@
 tapes:
   - id: rinaldi_popenuck_1996
     title: Rinaldi Popenuck 1996
+    rfid_uids: []
     rfid_payload: PB1:TEST
     tape_name: |-
       RINALDI POPENUCK
@@ -8,24 +9,28 @@ tapes:
 
   - id: rinaldi_popenuck_april_1990
     title: Rinaldi Popenuck April 1990
+    rfid_uids: []
     tape_name: |-
       RINALDI POPENUCK
       APRIL 1990 -
 
   - id: rinaldi_popenuck_nov_1990
     title: Rinaldi Popenuck November 1990
+    rfid_uids: []
     tape_name: |-
       RINALDI POPENUCK
       NOV. 1990 -
 
   - id: popenucks_december_1991_summer_1993
     title: Popenucks December 1991 - Summer 1993
+    rfid_uids: []
     tape_name: |-
       POPENUCKS
       DECEMBER 1991 - SUMMER 1993
 
   - id: rinaldi_popenuck_1998
     title: Rinaldi Popenuck 1998
+    rfid_uids: []
     tape_name: |-
       RINALDI POPENUCK
       1998 -

@@ -42,7 +42,7 @@ class TapeDefinition:
     id: str
     title: str
     filters: dict[str, tuple[Any, ...]]
-    rfid_uid: str | None = None
+    rfid_uids: tuple[str, ...] = field(default_factory=tuple)
     rfid_payload: str | None = None
 
 
@@ -99,7 +99,7 @@ class TapeCatalog:
                 id=str(raw_tape["id"]),
                 title=str(raw_tape["title"]),
                 filters=_normalize_filters(raw_tape.get("filters", {})),
-                rfid_uid=_normalize_rfid_uid(_optional_string(raw_tape.get("rfid_uid"))),
+                rfid_uids=_normalize_rfid_uids(raw_tape),
                 rfid_payload=_optional_string(raw_tape.get("rfid_payload")),
             )
             for raw_tape in raw_tapes
@@ -133,7 +133,7 @@ class TapeCatalog:
         """Resolve an unmodified physical tag by its normalized hardware UID."""
         normalized_uid = _normalize_rfid_uid(uid)
         for tape_definition in self._tape_definitions.values():
-            if tape_definition.rfid_uid == normalized_uid:
+            if normalized_uid in tape_definition.rfid_uids:
                 return tape_definition.id
         return None
 
@@ -324,3 +324,15 @@ def _normalize_rfid_uid(uid: str | None) -> str | None:
     if uid is None:
         return None
     return ":".join(part.strip().upper() for part in uid.split(":"))
+
+
+def _normalize_rfid_uids(raw_tape: dict[str, Any]) -> tuple[str, ...]:
+    """Read the multi-unit UID list, with the old singular key as a fallback."""
+    raw_uids = raw_tape.get("rfid_uids")
+    if raw_uids is None and raw_tape.get("rfid_uid") is not None:
+        raw_uids = [raw_tape["rfid_uid"]]
+    return tuple(
+        normalized
+        for value in _as_list(raw_uids)
+        if (normalized := _normalize_rfid_uid(_optional_string(value))) is not None
+    )

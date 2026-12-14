@@ -1,0 +1,157 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+PROJECT_ROOT="${POPBUSTER_PROJECT_ROOT:-${HOME}/popbuster}"
+PYTHON_BIN="${PROJECT_ROOT}/.venv/bin/python"
+passes=0
+warnings=0
+failures=0
+
+pass() {
+  printf 'PASS  %s\n' "$*"
+  ((passes += 1))
+}
+
+warn() {
+  printf 'WARN  %s\n' "$*"
+  ((warnings += 1))
+}
+
+fail() {
+  printf 'FAIL  %s\n' "$*"
+  ((failures += 1))
+}
+
+command_available() {
+  command -v "$1" >/dev/null 2>&1
+}
+
+service_active() {
+  systemctl is-active --quiet "$1" 2>/dev/null
+}
+
+if [[ "$(uname -s)" != "Linux" ]]; then
+  echo "Popbuster Pi Doctor is intended to run on a Raspberry Pi." >&2
+  exit 1
+fi
+
+echo "Popbuster Pi Doctor"
+echo "==================="
+echo "Host: $(hostname)"
+echo "Project: ${PROJECT_ROOT}"
+echo
+
+if [[ -d "${PROJECT_ROOT}" ]]; then
+  pass "Popbuster project directory is present."
+else
+  fail "Project directory is missing: ${PROJECT_ROOT}"
+fi
+
+if [[ -x "${PYTHON_BIN}" ]]; then
+  pass "Popbuster virtual environment is present."
+else
+  fail "Virtual environment is missing: ${PYTHON_BIN}"
+fi
+
+if [[ -x "${PYTHON_BIN}" ]]; then
+  if "${PYTHON_BIN}" -m compileall -q "${PROJECT_ROOT}/src"; then
+    pass "Python source compiles."
+  else
+    fail "Python source does not compile."
+  fi
+
+  if "${PROJECT_ROOT}/scripts/validate-library" >/tmp/popbuster-library-validation.log 2>&1; then
+    pass "Local media library validates."
+  else
+    fail "Local media library validation failed; see /tmp/popbuster-library-validation.log."
+  fi
+
+  if "${PYTHON_BIN}" -c 'import gpiod' >/dev/null 2>&1; then
+    pass "GPIO button module is installed."
+  else
+    fail "GPIO button module is missing; run scripts/install-pi-buttons."
+  fi
+fi
+
+if service_active lightdm; then
+  pass "LightDM is running."
+else
+  fail "LightDM is not running."
+fi
+
+if [[ -f /etc/lightdm/lightdm.conf.d/90-popbuster-kiosk.conf ]] && \
+  grep -q 'autologin-session=popbuster-kiosk' /etc/lightdm/lightdm.conf.d/90-popbuster-kiosk.conf; then
+  pass "Popbuster kiosk session is configured."
+else
+  fail "Popbuster kiosk session is not configured; run scripts/install-pi-kiosk."
+fi
+
+if [[ -e /dev/spidev0.0 ]] && [[ -e /dev/spidev0.1 ]]; then
+  pass "SPI0 is enabled for the RFID reader."
+else
+  fail "SPI0 is unavailable; enable SPI and run scripts/install-pi-rc522."
+fi
+
+if service_active popbuster-rc522.service; then
+  pass "RC522 reset service is active."
+else
+  fail "RC522 reset service is inactive; run scripts/install-pi-rc522."
+fi
+
+if command_available ir-keytable && ir-keytable 2>/dev/null | grep -q 'Driver: gpio_ir_recv'; then
+  pass "GPIO infrared receiver is detected."
+else
+  fail "GPIO infrared receiver is not detected."
+fi
+
+if service_active popbuster-ir-remote.service; then
+  pass "Infrared remote keymap service is active."
+else
+  fail "Infrared remote keymap service is inactive; run scripts/install-pi-ir-remote."
+fi
+
+if command_available aplay && aplay -l 2>/dev/null | grep -q 'MAX98357A'; then
+  pass "MAX98357A audio output is detected."
+else
+  warn "MAX98357A audio output was not detected."
+fi
+
+if command_available nmcli; then
+  network_state="$(nmcli -t -f STATE general status 2>/dev/null || true)"
+  if [[ "${network_state}" == "connected" ]]; then
+    pass "NetworkManager reports a connected network."
+  else
+    warn "NetworkManager state is ${network_state:-unknown}; complete Wi-Fi setup before delivery."
+  fi
+else
+  fail "NetworkManager command is unavailable."
+fi
+
+if [[ -d "${PROJECT_ROOT}/.git" ]]; then
+  update_branch="$(git -C "${PROJECT_ROOT}" config --get popbuster.updateBranch || true)"
+  update_key="${HOME}/.ssh/popbuster_github_update"
+  if [[ "${update_branch}" == "release" && -r "${update_key}" ]]; then
+    pass "Private GitHub updates are configured for the release branch."
+  else
+    fail "GitHub updates are not configured; run scripts/install-pi-github-updater."
+  fi
+else
+  fail "Git checkout is missing; run scripts/install-pi-github-updater."
+fi
+
+if sudo -n -l /usr/bin/systemctl poweroff 2>/dev/null | grep -q '/usr/bin/systemctl poweroff'; then
+  pass "Clean power-off permission is installed."
+else
+  fail "Clean power-off permission is missing; run scripts/install-pi-poweroff."
+fi
+
+if [[ -d "${PROJECT_ROOT}" ]]; then
+  available_space="$(df -h "${PROJECT_ROOT}" | awk 'NR == 2 {print $4}')"
+  pass "Free project storage: ${available_space}."
+fi
+
+echo
+printf 'Result: %d passed, %d warning(s), %d failure(s).\n' "${passes}" "${warnings}" "${failures}"
+if ((failures > 0)); then
+  exit 1
+fi

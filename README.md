@@ -275,6 +275,20 @@ To check manually after Wi-Fi is connected:
 scripts/update-from-github
 ```
 
+### Pi Preflight
+
+Before sealing or shipping a unit, run this on the Pi:
+
+```bash
+cd ~/popbuster
+scripts/pi-doctor
+```
+
+It verifies the deployed application, local video library, kiosk, RFID and IR
+services, button dependency, audio device, Wi-Fi state, GitHub update setup,
+clean power-off permission, and available storage. Warnings identify items
+that need a physical check; failures name the install script or log to use.
+
 On the Raspberry Pi 5 desktop session, run Popbuster against the active Wayland display:
 
 ```bash
@@ -956,7 +970,7 @@ This is the shared working list for Popbuster. Keep it practical and revise it w
 - [ ] Add a fast preflight to `scripts/deploy-pi` so SSH failures time out quickly with a helpful message.
 - [ ] Add automatic delivery-service checks after a successful Wi-Fi connection and when a locally unavailable tape is scanned.
 - [x] Design the V1 Wi-Fi story for gift units: a local `Popbuster Setup` access point and phone-first setup page.
-- [ ] Add a `scripts/pi-doctor` command to report display, SSH, kiosk, Python, and Popbuster service status.
+- [x] Add a `scripts/pi-doctor` command to report kiosk, Python, hardware services, update setup, and Popbuster library status.
 - [ ] Keep Plymouth on the stable spinner unless a custom splash becomes reliable.
 - [ ] Revisit app-owned startup polish: static frame/loop, app-start video, then boot messages.
 - [ ] Fix the minor Boot / Startup handoff bug.

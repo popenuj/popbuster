@@ -2,6 +2,7 @@
 set -euo pipefail
 
 SERVICE_TARGET="/etc/systemd/system/popbuster-rc522.service"
+SYSTEM_PYTHON="/usr/bin/python3"
 
 if [[ ! -e /dev/spidev0.0 ]]; then
   echo "SPI0 CE0 is not available. Enable SPI first:" >&2
@@ -9,7 +10,7 @@ if [[ ! -e /dev/spidev0.0 ]]; then
   exit 1
 fi
 
-if ! python3 -c 'import spidev' >/dev/null 2>&1; then
+if ! "${SYSTEM_PYTHON}" -c 'import spidev' >/dev/null 2>&1; then
   echo "python3-spidev is required. Install it with: sudo apt install python3-spidev" >&2
   exit 1
 fi

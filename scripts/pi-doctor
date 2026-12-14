@@ -98,7 +98,16 @@ else
   fail "RC522 reset service is inactive; run scripts/install-pi-rc522."
 fi
 
-if command_available ir-keytable && ir-keytable 2>/dev/null | grep -q 'Driver: gpio_ir_recv'; then
+gpio_ir_detected=0
+for rc_device in /sys/class/rc/rc*; do
+  [[ -e "${rc_device}/device/driver" ]] || continue
+  driver="$(basename "$(readlink -f "${rc_device}/device/driver")")"
+  if [[ "${driver}" == "gpio_ir_recv" ]]; then
+    gpio_ir_detected=1
+    break
+  fi
+done
+if [[ "${gpio_ir_detected}" == "1" ]]; then
   pass "GPIO infrared receiver is detected."
 else
   fail "GPIO infrared receiver is not detected."

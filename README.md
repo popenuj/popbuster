@@ -967,7 +967,7 @@ This is the shared working list for Popbuster. Keep it practical and revise it w
 
 - [ ] Set a DHCP reservation for the prototype Pi or otherwise make it easier to find on the network.
 - [ ] Add SSH/deploy troubleshooting notes for stale `.local` names and changing IP addresses.
-- [ ] Add a fast preflight to `scripts/deploy-pi` so SSH failures time out quickly with a helpful message.
+- [x] Add a fast preflight to `scripts/deploy-pi` so SSH failures time out quickly with a helpful message.
 - [ ] Add automatic delivery-service checks after a successful Wi-Fi connection and when a locally unavailable tape is scanned.
 - [x] Design the V1 Wi-Fi story for gift units: a local `Popbuster Setup` access point and phone-first setup page.
 - [x] Add a `scripts/pi-doctor` command to report kiosk, Python, hardware services, update setup, and Popbuster library status.

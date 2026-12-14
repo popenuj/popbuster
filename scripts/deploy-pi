@@ -5,8 +5,28 @@ PI_HOST="${PI_HOST:-popbuster.local}"
 PI_USER="${PI_USER:-johnp}"
 PI_PATH="${PI_PATH:-/home/johnp/popbuster}"
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SSH_TRANSPORT="ssh -o ConnectTimeout=8 -o ConnectionAttempts=1"
 
-rsync -av --delete \
+if command -v nc >/dev/null 2>&1; then
+  if [[ "$(uname -s)" == "Darwin" ]]; then
+    nc_timeout_args=(-G 5)
+  else
+    nc_timeout_args=(-w 5)
+  fi
+  if ! nc -z "${nc_timeout_args[@]}" "${PI_HOST}" 22 >/dev/null 2>&1; then
+    cat >&2 <<EOF
+Cannot reach SSH on ${PI_HOST}:22.
+
+Make sure the Pi has finished booting and joined Wi-Fi. Try its .local name or
+current IP address, for example:
+  PI_HOST=popbuster-jessica.local scripts/deploy-pi
+  PI_HOST=192.168.0.42 scripts/deploy-pi
+EOF
+    exit 1
+  fi
+fi
+
+rsync -av --delete -e "${SSH_TRANSPORT}" \
   --exclude ".git/" \
   --exclude ".venv/" \
   --exclude "__pycache__/" \

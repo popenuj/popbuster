@@ -123,3 +123,9 @@ class LibraryUpdaterPort(Protocol):
     """Refreshes the local catalog and media cache from the delivery service."""
 
     def refresh(self) -> LibraryRefreshResult: ...
+
+
+class PowerPort(Protocol):
+    """Requests a clean operating-system shutdown when the appliance powers off."""
+
+    def power_off(self) -> bool: ...

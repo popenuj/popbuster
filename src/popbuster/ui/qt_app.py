@@ -27,11 +27,16 @@ from PySide6.QtWidgets import (
 )
 
 from popbuster.app import ApplianceState, PopbusterController
+from popbuster.adapters.gpio_buttons import (
+    GPIOButtonEvent,
+    GPIOButtonReader,
+)
 from popbuster.adapters.rc522 import RC522TapeReader, RC522Unavailable, rc522_available
 from popbuster.catalog import TapeCatalog
 from popbuster.config import AppConfig, ConfigStore
 from popbuster.delivery import UnconfiguredLibraryUpdater
 from popbuster.input import InputAction
+from popbuster.power import SystemPowerControl
 from popbuster.ports import HomeMenuView, PauseMenuView, PlaybackContext, WifiSetupView
 from popbuster.resume import ResumeStore
 from popbuster.wifi import DemoWifi, NetworkManagerWifi
@@ -1104,10 +1109,11 @@ class QtDisplayVideoAdapter:
         commercials = "On" if config.commercials_enabled else "Off"
         opening_jingle = "On" if config.opening_jingle_enabled else "Off"
         rows = (
-            f"{'>' if selected_index == 0 else ' '} Wi-Fi setup",
-            f"{'>' if selected_index == 1 else ' '} Opening jingle   {opening_jingle}",
-            f"{'>' if selected_index == 2 else ' '} Commercials      {commercials}",
-            f"{'>' if selected_index == 3 else ' '} Back",
+            f"{'>' if selected_index == 0 else ' '} Power off",
+            f"{'>' if selected_index == 1 else ' '} Wi-Fi setup",
+            f"{'>' if selected_index == 2 else ' '} Opening jingle   {opening_jingle}",
+            f"{'>' if selected_index == 3 else ' '} Commercials      {commercials}",
+            f"{'>' if selected_index == 4 else ' '} Back",
         )
         self.show_status("\n".join(("Settings", *rows)))
 
@@ -1308,8 +1314,10 @@ class DesktopApp:
             wifi=DemoWifi() if sys.platform == "darwin" else NetworkManagerWifi(),
             library_updater=UnconfiguredLibraryUpdater(),
             catalog_loader=load_catalog,
+            power=SystemPowerControl(enabled=sys.platform.startswith("linux")),
         )
         self.qt.aboutToQuit.connect(self.controller.shutdown)
+        self.qt.aboutToQuit.connect(self._close_gpio_buttons)
 
         self.background_timer = QTimer()
         self.background_timer.setInterval(1_000)
@@ -1348,6 +1356,11 @@ class DesktopApp:
         self.rfid_timer.setInterval(250)
         self.rfid_timer.timeout.connect(self._poll_rfid)
 
+        self.gpio_buttons: GPIOButtonReader | None = None
+        self.gpio_button_timer = QTimer()
+        self.gpio_button_timer.setInterval(20)
+        self.gpio_button_timer.timeout.connect(self._poll_gpio_buttons)
+
         self.adapter.player.mediaStatusChanged.connect(self._media_status_changed)
         self.adapter.player.errorOccurred.connect(self._media_error)
         self.output.key_handler = self._handle_key
@@ -1367,6 +1380,7 @@ class DesktopApp:
         if not self.single_display:
             self.internal.show()
         self._start_rfid_reader()
+        self._start_gpio_buttons()
         if self.skip_startup:
             QTimer.singleShot(50, self._finish_startup_skip)
         else:
@@ -1509,6 +1523,62 @@ class DesktopApp:
             return
         print("popbuster: RFID reader ready", flush=True)
         self.rfid_timer.start()
+
+    def _start_gpio_buttons(self) -> None:
+        try:
+            self.gpio_buttons = GPIOButtonReader()
+        except Exception as error:
+            print(f"popbuster: GPIO buttons unavailable ({error})", flush=True)
+            return
+        print("popbuster: GPIO buttons ready", flush=True)
+        self.gpio_button_timer.start()
+
+    def _close_gpio_buttons(self) -> None:
+        self.gpio_button_timer.stop()
+        if self.gpio_buttons is not None:
+            self.gpio_buttons.close()
+            self.gpio_buttons = None
+
+    def _poll_gpio_buttons(self) -> None:
+        if self.gpio_buttons is None:
+            return
+        try:
+            events = self.gpio_buttons.poll()
+        except Exception as error:
+            print(f"popbuster: GPIO button read failed ({error})", flush=True)
+            self._close_gpio_buttons()
+            return
+        for event in events:
+            self._handle_gpio_button(event)
+
+    def _handle_gpio_button(self, event: GPIOButtonEvent) -> None:
+        action = event.action
+        print(
+            f"popbuster: GPIO button {action.name.lower()} "
+            f"{'pressed' if event.pressed else 'released'}",
+            flush=True,
+        )
+        if action == InputAction.PRIMARY:
+            if event.pressed:
+                self.primary_hold_timer.start()
+                self._dispatch_input(InputAction.PRIMARY)
+            else:
+                self.primary_hold_timer.stop()
+            return
+        if action == InputAction.LEFT:
+            if event.pressed:
+                self._handle_seek_press(-1, InputAction.LEFT)
+            else:
+                self._handle_seek_release(-1, InputAction.LEFT)
+            return
+        if action == InputAction.RIGHT:
+            if event.pressed:
+                self._handle_seek_press(1, InputAction.RIGHT)
+            else:
+                self._handle_seek_release(1, InputAction.RIGHT)
+            return
+        if event.pressed:
+            self._dispatch_input(action)
 
     def _poll_rfid(self) -> None:
         if self.rfid_reader is None:

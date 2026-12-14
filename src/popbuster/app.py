@@ -14,6 +14,7 @@ from popbuster.ports import (
     LibraryUpdaterPort,
     PauseMenuView,
     PlaybackContext,
+    PowerPort,
     VideoPort,
     WifiSetupPort,
 )
@@ -44,10 +45,11 @@ BOOT_MESSAGES = (
     "READY.",
 )
 
-SETTINGS_COUNT = 3
-WIFI_SETUP_SETTING = 0
-OPENING_JINGLE_SETTING = 1
-COMMERCIALS_SETTING = 2
+SETTINGS_COUNT = 4
+POWER_OFF_SETTING = 0
+WIFI_SETUP_SETTING = 1
+OPENING_JINGLE_SETTING = 2
+COMMERCIALS_SETTING = 3
 MENU_ITEMS = ("Tapes", "Video filters", "Shuffle all videos", "Settings")
 BACK_ITEM = "Back"
 CLOSE_ITEM = "Close"
@@ -97,6 +99,7 @@ class PopbusterController:
         wifi: WifiPort,
         library_updater: LibraryUpdaterPort,
         catalog_loader: Callable[[], TapeCatalog],
+        power: PowerPort | None = None,
     ) -> None:
         self.catalog = catalog
         self.resume_store = resume_store
@@ -108,6 +111,7 @@ class PopbusterController:
         self.wifi = wifi
         self.library_updater = library_updater
         self.catalog_loader = catalog_loader
+        self.power = power
         self.video.set_volume(self.config.playback_volume_percent / 100)
         self.state = ApplianceState.BOOTING
         self.current_tape: Tape | None = None
@@ -246,6 +250,33 @@ class PopbusterController:
             self._handle_primary()
         elif action == InputAction.PRIMARY_HOLD:
             self.eject()
+        elif action == InputAction.MENU:
+            self.open_or_close_menu()
+
+    def open_or_close_menu(self) -> None:
+        """Use the dedicated front-panel Menu button as a safe menu/back key."""
+        if self.state == ApplianceState.PLAYING:
+            self.toggle_play_pause()
+        elif self.state == ApplianceState.PAUSED:
+            if self.pause_menu_mode == PAUSE_MODE_CHAPTERS:
+                self._handle_left()
+            else:
+                self.toggle_play_pause()
+        elif self.state == ApplianceState.WIFI_SETUP:
+            self.close_wifi_setup()
+        elif self.state == ApplianceState.MENU:
+            self.state = ApplianceState.SETTINGS
+            self.selected_setting = 0
+            self.display.show_settings(self.config, self.selected_setting)
+        elif self.state in {
+            ApplianceState.TAPES,
+            ApplianceState.SETTINGS,
+            ApplianceState.VIDEO_FILTERS,
+            ApplianceState.FILTER_VALUES,
+        }:
+            self.close_menu()
+        elif self.state in {ApplianceState.IDLE, ApplianceState.ERROR}:
+            self.open_menu()
 
     def _handle_up_down(self, volume_direction: int) -> None:
         if self.state == ApplianceState.PLAYING:
@@ -527,6 +558,9 @@ class PopbusterController:
             if self.selected_setting == WIFI_SETUP_SETTING:
                 self.open_wifi_setup()
                 return
+            if self.selected_setting == POWER_OFF_SETTING:
+                self.power_off()
+                return
             self.adjust_selected_setting(1)
 
     def adjust_selected_setting(self, direction: int) -> None:
@@ -540,6 +574,16 @@ class PopbusterController:
             self.config.commercials_enabled = not self.config.commercials_enabled
         self.config_store.save(self.config)
         self.display.show_settings(self.config, self.selected_setting)
+
+    def power_off(self) -> None:
+        """Stop local work and ask the operating system for a clean shutdown."""
+        self.video.stop()
+        self.shutdown()
+        self.display.show_status("POWERING OFF...\n\nWAIT FOR THE SCREEN TO GO DARK.")
+        if self.power is None or not self.power.power_off():
+            self.display.show_error(
+                "UNABLE TO POWER OFF\n\nPLEASE TRY AGAIN."
+            )
 
     def open_wifi_setup(self, *, return_state: ApplianceState = ApplianceState.SETTINGS) -> None:
         if self.state not in {ApplianceState.SETTINGS, ApplianceState.IDLE, ApplianceState.MENU, ApplianceState.ERROR}:

@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ "$(uname -s)" != "Linux" ]]; then
+  echo "This installer is for the Raspberry Pi only." >&2
+  exit 1
+fi
+
+user_name="${SUDO_USER:-${USER}}"
+if [[ ! "${user_name}" =~ ^[a-z_][a-z0-9_-]*$ ]]; then
+  echo "Unexpected Linux username: ${user_name}" >&2
+  exit 1
+fi
+
+sudoers_file="/etc/sudoers.d/popbuster-poweroff"
+temporary_file="$(mktemp)"
+trap 'rm -f "${temporary_file}"' EXIT
+
+printf '%s ALL=(root) NOPASSWD: /usr/bin/systemctl poweroff\n' "${user_name}" >"${temporary_file}"
+sudo visudo -cf "${temporary_file}"
+sudo install -o root -g root -m 0440 "${temporary_file}" "${sudoers_file}"
+
+cat <<EOF
+Installed Popbuster clean-power-off permission for ${user_name}.
+
+The Power off option in Popbuster Settings can now shut down the Pi without a
+keyboard or password prompt. Wait for the display/backlight to go dark before
+unplugging the TV.
+EOF

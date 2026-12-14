@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+PROJECT_ROOT="${POPBUSTER_PROJECT_ROOT:-${HOME}/popbuster}"
+PYTHON="${PROJECT_ROOT}/.venv/bin/python"
+
+if [[ ! -x "${PYTHON}" ]]; then
+  echo "Missing Popbuster virtual environment: ${PYTHON}" >&2
+  echo "Create it and install Popbuster before enabling GPIO buttons." >&2
+  exit 1
+fi
+
+if ! "${PYTHON}" -c 'import gpiod' >/dev/null 2>&1; then
+  echo "Installing the Pi-only GPIO module in Popbuster's virtual environment..."
+  "${PYTHON}" -m pip install 'gpiod>=2.0.2'
+fi
+
+"${PYTHON}" -c 'import gpiod; print("Popbuster GPIO button support is ready.")'
+echo "Buttons use GPIO5, GPIO6, GPIO12, GPIO13, GPIO16, and GPIO20 with internal pull-ups."

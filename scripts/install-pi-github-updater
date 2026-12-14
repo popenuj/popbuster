@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+PROJECT_ROOT="${POPBUSTER_PROJECT_ROOT:-${HOME}/popbuster}"
+REPOSITORY="${POPBUSTER_UPDATE_REPOSITORY:-git@github.com:popenuj/popbuster.git}"
+BRANCH="${POPBUSTER_UPDATE_BRANCH:-release}"
+KEY_PATH="${HOME}/.ssh/popbuster_github_update"
+
+if [[ "$(uname -s)" != "Linux" ]]; then
+  echo "This installer is intended to run on the Popbuster Pi." >&2
+  exit 1
+fi
+
+if [[ ! -d "${PROJECT_ROOT}" ]]; then
+  echo "Popbuster project directory was not found: ${PROJECT_ROOT}" >&2
+  exit 1
+fi
+
+mkdir -p "${HOME}/.ssh"
+chmod 700 "${HOME}/.ssh"
+
+if [[ ! -f "${KEY_PATH}" ]]; then
+  ssh-keygen -q -t ed25519 -N "" -f "${KEY_PATH}" -C "popbuster-update-$(hostname)"
+  echo "Created a unique read-only GitHub key for this Popbuster."
+fi
+chmod 600 "${KEY_PATH}"
+
+touch "${HOME}/.ssh/known_hosts"
+chmod 600 "${HOME}/.ssh/known_hosts"
+if ! ssh-keygen -F github.com -f "${HOME}/.ssh/known_hosts" >/dev/null; then
+  ssh-keyscan -H github.com >> "${HOME}/.ssh/known_hosts" 2>/dev/null || true
+fi
+
+export GIT_SSH_COMMAND="ssh -i ${KEY_PATH} -o IdentitiesOnly=yes"
+if ! git ls-remote --exit-code "${REPOSITORY}" "refs/heads/${BRANCH}" >/dev/null 2>&1; then
+  cat >&2 <<EOF
+
+GitHub access is not ready yet. Add this public key to the Popbuster GitHub
+repository under Settings > Deploy keys. Leave "Allow write access" unchecked.
+
+$(cat "${KEY_PATH}.pub")
+
+Then run this installer again.
+EOF
+  exit 2
+fi
+
+cd "${PROJECT_ROOT}"
+if [[ ! -d .git ]]; then
+  git init -q
+fi
+
+if git remote get-url origin >/dev/null 2>&1; then
+  git remote set-url origin "${REPOSITORY}"
+else
+  git remote add origin "${REPOSITORY}"
+fi
+git config core.sshCommand "ssh -i ${KEY_PATH} -o IdentitiesOnly=yes"
+git config popbuster.updateBranch "${BRANCH}"
+git fetch --quiet origin "${BRANCH}"
+git reset --hard FETCH_HEAD
+
+cat <<EOF
+Popbuster GitHub updates are configured.
+
+The Pi will check the ${BRANCH} branch on startup whenever its saved Wi-Fi is
+available. Local videos, settings, and viewing progress are preserved.
+EOF

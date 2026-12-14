@@ -8,6 +8,11 @@ POPBUSTER_FULLSCREEN="${POPBUSTER_FULLSCREEN:-1}"
 POPBUSTER_SINGLE_DISPLAY="${POPBUSTER_SINGLE_DISPLAY:-1}"
 
 cd "${PROJECT_ROOT}"
+
+if [[ "${POPBUSTER_AUTO_UPDATE:-1}" == "1" && -x "${PROJECT_ROOT}/scripts/update-from-github" ]]; then
+  "${PROJECT_ROOT}/scripts/update-from-github" || true
+fi
+
 source .venv/bin/activate
 
 export WAYLAND_DISPLAY

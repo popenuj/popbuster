@@ -235,6 +235,46 @@ PI_PATH=/home/johnp/popbuster
 
 Override any of those environment variables if needed.
 
+### Private GitHub App Updates
+
+Popbuster units can update their application code from the private GitHub
+repository without replacing their SD cards. Videos in
+`assets/videos/home_videos/`, saved settings, and viewing progress stay on the
+Pi and are not changed by this process.
+
+Use `main` for normal development. After testing a commit, promote it to the
+branch that gift units receive:
+
+```bash
+git push origin main:release
+```
+
+After deploying this version to each Pi, configure that Pi once:
+
+```bash
+cd ~/popbuster
+scripts/install-pi-github-updater
+```
+
+The first run creates a unique public key and prints it. Add that key in the
+GitHub repository's **Settings > Deploy keys** with write access disabled, then
+run the installer again. Each Pi should have its own key.
+
+At startup, Popbuster waits briefly for its saved Wi-Fi connection and then
+checks the `release` branch. If a newer approved version is available, it
+installs and verifies it before the kiosk opens. A failed installation restores
+the previous working revision. To bypass a check during troubleshooting:
+
+```bash
+POPBUSTER_AUTO_UPDATE=0 scripts/run-pi
+```
+
+To check manually after Wi-Fi is connected:
+
+```bash
+scripts/update-from-github
+```
+
 On the Raspberry Pi 5 desktop session, run Popbuster against the active Wayland display:
 
 ```bash
@@ -288,6 +328,8 @@ Join `Popbuster Setup` from a phone, then open `http://10.42.0.1:8080`. Stopping
 ### Remote Library Delivery
 
 Google Drive is Popbuster's canonical remote library. It holds the master, shareable home-video files so the family can watch them without using a Popbuster TV.
+
+Settings will eventually offer a QR code that opens the family Google Drive library on a phone. This is a companion path for browsing or sharing the videos, not a replacement for Popbuster's authenticated device-delivery flow.
 
 Each Popbuster unit will authenticate to a small delivery service with its own revocable device token. That service reads the approved catalog and media from Drive, returns only the updates needed by that device, and records download acknowledgements. The appliance never receives a Google credential that can browse the whole family library.
 
@@ -565,6 +607,7 @@ Use `unknown` when you cannot identify a value and `miscellaneous` when the valu
 tapes:
   - id: rinaldi_popenuck_1996
     title: Rinaldi Popenuck 1996
+    rfid_uids: []
     tape_name: |-
       RINALDI POPENUCK
       1996 -
@@ -576,13 +619,15 @@ Curated tapes use filters over `videos.yml`:
 tapes:
   - id: christmas
     title: Christmas Tape
-    rfid_uid: 88:04:79:E9
+    rfid_uids:
+      - 88:04:79:E9
+      - 04:AB:CD:EF
     filters:
       media_type: [home_video]
       occasions: [christmas]
 ```
 
-`rfid_uid` is the preferred way to connect an unmodified physical tag to a tape. Read it with `sudo scripts/probe-rc522`, then add the printed UID to the tape definition. `rfid_payload` remains supported for the original MIFARE Classic test fob, but Popbuster does not need to write data to normal tape tags.
+`rfid_uids` is the preferred way to connect unmodified physical tags to a tape. Read each one with `sudo scripts/probe-rc522`, then add it to that tape's UID list. This lets every sister's physical copy of the same tape use its own immutable UID. `rfid_payload` remains supported for the original MIFARE Classic test fob, but Popbuster does not need to write data to normal tape tags.
 
 After editing the library, validate it from the project root:
 
@@ -689,6 +734,42 @@ Popbuster is designed around five physical controls: `Up`, `Down`, `Left`, `Righ
 | `Right` | Move from home filters to the result column, tap to skip to the next clip, or hold to scrub forward during playback or pause |
 | `Primary` | Activate the selected menu row; pause during playback; activate pause-menu actions while paused |
 | Hold `Primary` | Eject the current tape/queue |
+
+### Front-panel buttons
+
+The final front panel can use six normally-open momentary switches. Wire one
+terminal of every switch to a shared Pi ground bus and the other terminal to
+the assigned GPIO. Popbuster enables each input's internal pull-up, so no
+external button resistors are required.
+
+| Button | GPIO | Physical pin |
+| --- | --- | ---: |
+| Up | GPIO5 | 29 |
+| Down | GPIO6 | 31 |
+| Left | GPIO12 | 32 |
+| Right | GPIO13 | 33 |
+| Select | GPIO16 | 36 |
+| Menu | GPIO20 | 38 |
+
+`Select` behaves as `Primary`: hold it for 1.2 seconds to eject. From Home,
+`Menu` opens Settings; press it again there to return Home. During playback it
+opens the pause controls, resumes playback from normal pause controls, returns
+from Chapters to pause controls, and closes Wi-Fi setup. The adapter uses the
+standard Linux GPIO character-device interface
+through `gpiod`; install the Pi-only dependency after deploying:
+
+```sh
+scripts/install-pi-buttons
+```
+
+Settings includes `Power off`. Select it before unplugging the TV, then wait
+until the display/backlight is dark. Plugging the TV back in starts it again.
+On each Pi, grant the kiosk account its narrowly scoped clean-shutdown
+permission once after deploying:
+
+```sh
+scripts/install-pi-poweroff
+```
 
 For desktop development, focus either Popbuster window and use:
 
@@ -837,6 +918,7 @@ This is the shared working list for Popbuster. Keep it practical and revise it w
 - [ ] Design Memory Assist TV Screen.
 - [ ] Design Memory Assist Web UI.
 - [ ] Design Settings.
+- [ ] Add a Settings QR code that opens the family Google Drive library on a phone.
 - [ ] Design End Of Queue.
 - [ ] Design Error / Support.
 

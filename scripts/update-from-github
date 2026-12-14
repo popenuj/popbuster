@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+PROJECT_ROOT="${POPBUSTER_PROJECT_ROOT:-${HOME}/popbuster}"
+WAIT_SECONDS="${POPBUSTER_UPDATE_NETWORK_WAIT_SECONDS:-15}"
+
+log() {
+  printf 'popbuster update: %s\n' "$*"
+}
+
+cd "${PROJECT_ROOT}" 2>/dev/null || exit 0
+[[ -d .git ]] || exit 0
+
+branch="$(git config --get popbuster.updateBranch || true)"
+[[ -n "${branch}" ]] || exit 0
+
+if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
+  log "skipped because tracked local changes are present."
+  exit 0
+fi
+
+if command -v nmcli >/dev/null 2>&1; then
+  connected=0
+  for ((attempt = 0; attempt < WAIT_SECONDS; attempt++)); do
+    if [[ "$(nmcli -t -f STATE general status 2>/dev/null || true)" == "connected" ]]; then
+      connected=1
+      break
+    fi
+    sleep 1
+  done
+  if [[ "${connected}" != "1" ]]; then
+    log "skipped because Wi-Fi is not connected."
+    exit 0
+  fi
+fi
+
+if ! git fetch --quiet origin "${branch}"; then
+  log "could not reach GitHub; starting the installed version."
+  exit 0
+fi
+
+current_revision="$(git rev-parse HEAD)"
+target_revision="$(git rev-parse FETCH_HEAD)"
+if [[ "${current_revision}" == "${target_revision}" ]]; then
+  exit 0
+fi
+
+log "installing ${target_revision:0:12}."
+git reset --hard "${target_revision}"
+
+python_bin="${PROJECT_ROOT}/.venv/bin/python"
+if "${python_bin}" -m pip install --quiet -e "${PROJECT_ROOT}" && \
+  PYTHONPYCACHEPREFIX=/tmp/popbuster-pycache "${python_bin}" -m py_compile \
+    "${PROJECT_ROOT}/src/popbuster/app.py" \
+    "${PROJECT_ROOT}/src/popbuster/ui/qt_app.py" && \
+  "${PROJECT_ROOT}/scripts/validate-library" >/dev/null; then
+  log "installed ${target_revision:0:12}."
+  exit 0
+fi
+
+log "verification failed; restoring ${current_revision:0:12}."
+git reset --hard "${current_revision}"
+"${python_bin}" -m pip install --quiet -e "${PROJECT_ROOT}" || true
+exit 0

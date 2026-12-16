@@ -213,7 +213,6 @@ Exact pause rows:
 ◀◀ Previous clip
 ▶▶ Next clip
 ■ Stop playback
-ⓘ Tape info
 ☷ Chapters
 ▴ Eject tape
 ```
@@ -224,7 +223,6 @@ Exact pause rows:
 | `Previous clip` | Uses the standard Left restart/previous behavior. |
 | `Next clip` | Advances; returns Home at the queue end. |
 | `Stop playback` | Stops the queue and returns Home. |
-| `Tape info` | **INCOMPLETE.** It redraws pause controls; it has no detail screen. |
 | `Chapters` | Opens the queue browser. |
 | `Eject tape` | Stops the queue and returns Home. |
 
@@ -384,7 +382,6 @@ until a real support contact exists.
 
 ### Implemented but Incomplete
 
-- `Tape info` exists but has no detail screen.
 - `Commercials` is only a remembered preference; no commercial playback exists.
 - End-of-queue returns Home without a dedicated final screen.
 - No cassette-insertion switch exists; RFID presentation is the only tape

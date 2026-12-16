@@ -71,7 +71,6 @@ PAUSE_MENU_RESUME = "resume"
 PAUSE_MENU_PREVIOUS = "previous"
 PAUSE_MENU_NEXT = "next"
 PAUSE_MENU_STOP = "stop"
-PAUSE_MENU_TAPE_INFO = "tape_info"
 PAUSE_MENU_CHAPTERS = "chapters"
 PAUSE_MENU_EJECT = "eject"
 PAUSE_MENU_ITEMS = (
@@ -79,7 +78,6 @@ PAUSE_MENU_ITEMS = (
     (PAUSE_MENU_PREVIOUS, "◀◀ Previous clip"),
     (PAUSE_MENU_NEXT, "▶▶ Next clip"),
     (PAUSE_MENU_STOP, "■ Stop playback"),
-    (PAUSE_MENU_TAPE_INFO, "ⓘ Tape info"),
     (PAUSE_MENU_CHAPTERS, "☷ Chapters"),
     (PAUSE_MENU_EJECT, "▴ Eject tape"),
 )
@@ -399,9 +397,6 @@ class PopbusterController:
             self.skip_next()
         elif item_id == PAUSE_MENU_STOP:
             self._stop_playback()
-        elif item_id == PAUSE_MENU_TAPE_INFO:
-            self.pause_menu_mode = PAUSE_MODE_CONTROLS
-            self._show_paused()
         elif item_id == PAUSE_MENU_CHAPTERS:
             self.pause_menu_mode = PAUSE_MODE_CHAPTERS
             self.selected_pause_chapter = max(0, self.playback_index - 1)

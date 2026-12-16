@@ -686,6 +686,12 @@ id,title,start,stop,date,people,locations,occasions
 april_21_1991,"April 21, 1991, Albany",01:57:01,01:58:29,1991-04-21,john|dad,albany,miscellaneous
 ```
 
+The batch importer accepts the library key or its displayed label for
+`people`, `pets`, `locations`, and `occasions`, without caring about case. For
+example, `John|Gillian|Grandpa Walter` is normalized to `john|gillian|walter`.
+This makes spreadsheet auto-capitalization harmless. Values that are not yet
+in the corresponding library YAML file still fail early with a clear message.
+
 Then cut and catalog the batch:
 
 ```bash
@@ -706,6 +712,23 @@ If the files do not use the tape id as their name, pass them explicitly:
 ```bash
 scripts/cut-clip-batch popenucks_december_1991_summer_1993 --input "/Volumes/2TB Ex SSD/raw/capture.mkv" --csv "/Volumes/2TB Ex SSD/raw/clips.csv"
 ```
+
+### Prepare iMovie Review Copies
+
+The raw tape captures on the external SSD are Matroska (`.mkv`) files. iMovie
+does not import that container even when the video and audio streams are
+otherwise compatible. Prepare lossless iMovie review copies before making the
+clip CSV:
+
+```bash
+scripts/prepare-imovie-copies --dry-run
+scripts/prepare-imovie-copies
+```
+
+For each top-level `.mkv` without a matching folder, the script creates a
+same-named folder and remuxes the recording to `<folder>/<name>.mp4`. It never
+alters or moves the original top-level `.mkv`. Existing folders are skipped, so
+it is safe to rerun while you work through the library.
 
 Suggested clip paths:
 

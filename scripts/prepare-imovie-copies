@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SOURCE_ROOT="${POPBUSTER_CAPTURE_ROOT:-/Volumes/2TB Ex SSD}"
+DRY_RUN=0
+
+usage() {
+  cat <<'EOF'
+Usage: scripts/prepare-imovie-copies [--dry-run] [--source-root PATH]
+
+For every top-level .mkv recording on the capture SSD that does not already
+have a same-named folder, create that folder and write an iMovie-ready .mp4
+inside it. The source .mkv stays in place and is never modified.
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --dry-run)
+      DRY_RUN=1
+      ;;
+    --source-root)
+      shift
+      [[ $# -gt 0 ]] || { echo "--source-root needs a path." >&2; exit 2; }
+      SOURCE_ROOT="$1"
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $1" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+  shift
+done
+
+if [[ ! -d "${SOURCE_ROOT}" ]]; then
+  echo "Capture SSD folder not found: ${SOURCE_ROOT}" >&2
+  exit 1
+fi
+
+if ! command -v ffmpeg >/dev/null 2>&1; then
+  echo "ffmpeg is required. Install it with: brew install ffmpeg" >&2
+  exit 1
+fi
+
+prepared=0
+skipped=0
+failed=0
+
+while IFS= read -r -d '' source_path; do
+  filename="$(basename "${source_path}")"
+  stem="${filename%.*}"
+  output_dir="${SOURCE_ROOT}/${stem}"
+  output_path="${output_dir}/${stem}.mp4"
+
+  if [[ -e "${output_dir}" ]]; then
+    printf 'SKIP  %s (folder already exists)\n' "${filename}"
+    ((skipped += 1))
+    continue
+  fi
+
+  printf 'MAKE  %s\n      %s\n' "${filename}" "${output_path}"
+  if [[ "${DRY_RUN}" == "1" ]]; then
+    ((prepared += 1))
+    continue
+  fi
+
+  mkdir -p "${output_dir}"
+  temporary_path="${output_path}.part.mp4"
+  if ffmpeg -hide_banner -nostdin -y \
+    -i "${source_path}" \
+    -map 0 \
+    -c copy \
+    -movflags +faststart \
+    "${temporary_path}"; then
+    mv "${temporary_path}" "${output_path}"
+    ((prepared += 1))
+  else
+    rm -f "${temporary_path}"
+    rmdir "${output_dir}" 2>/dev/null || true
+    printf 'FAIL  %s could not be remuxed to MP4.\n' "${filename}" >&2
+    ((failed += 1))
+  fi
+done < <(find "${SOURCE_ROOT}" -maxdepth 1 -type f -iname '*.mkv' ! -name '._*' -print0)
+
+printf '\nPrepared: %d  Skipped: %d  Failed: %d\n' "${prepared}" "${skipped}" "${failed}"
+if ((failed > 0)); then
+  exit 1
+fi

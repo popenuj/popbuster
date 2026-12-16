@@ -32,6 +32,12 @@ DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 ID_PATTERN = re.compile(r"^[a-z0-9_]+$")
 TRUTHY = {"1", "true", "t", "yes", "y"}
 FALSY = {"0", "false", "f", "no", "n"}
+REFERENCE_FILES = {
+    "people": "people.yml",
+    "pets": "pets.yml",
+    "locations": "locations.yml",
+    "occasions": "occasions.yml",
+}
 
 
 @dataclass(frozen=True)
@@ -73,7 +79,8 @@ def main() -> int:
     project_root = Path(args.project_root)
     input_path = args.input or default_source_path(args.tape_id, "mkv")
     csv_path = args.csv or default_source_path(args.tape_id, "csv")
-    rows = read_rows(project_root, csv_path, args.tape_id)
+    aliases = reference_aliases(project_root)
+    rows = read_rows(project_root, csv_path, args.tape_id, aliases)
 
     if not rows:
         print("No clips found in batch CSV.")
@@ -139,7 +146,12 @@ def default_source_path(tape_id: str, extension: str) -> Path:
     return DEFAULT_SOURCE_ROOT / tape_id / f"{tape_id}.{extension}"
 
 
-def read_rows(project_root: Path, csv_path: Path, default_tape_id: str) -> list[ClipRow]:
+def read_rows(
+    project_root: Path,
+    csv_path: Path,
+    default_tape_id: str,
+    aliases: dict[str, dict[str, str]],
+) -> list[ClipRow]:
     rows: list[ClipRow] = []
     csv_path = csv_path.expanduser()
     if not csv_path.exists():
@@ -163,7 +175,7 @@ def read_rows(project_root: Path, csv_path: Path, default_tape_id: str) -> list[
                 row = normalize_row(raw_row)
                 if should_skip(row):
                     continue
-                rows.append(parse_row(project_root, row, default_tape_id, index))
+                rows.append(parse_row(project_root, row, default_tape_id, index, aliases))
         except UnicodeDecodeError as error:
             raise SystemExit(f"{csv_path} is not a UTF-8 CSV export.") from error
     return rows
@@ -195,7 +207,13 @@ def should_skip(row: dict[str, str]) -> bool:
     return bool(value) and value.lower() in TRUTHY
 
 
-def parse_row(project_root: Path, row: dict[str, str], default_tape_id: str, line_number: int) -> ClipRow:
+def parse_row(
+    project_root: Path,
+    row: dict[str, str],
+    default_tape_id: str,
+    line_number: int,
+    aliases: dict[str, dict[str, str]],
+) -> ClipRow:
     clip_id = required(row, "id", line_number)
     tape_id = row.get("tape_id") or default_tape_id
     title = required(row, "title", line_number)
@@ -215,10 +233,10 @@ def parse_row(project_root: Path, row: dict[str, str], default_tape_id: str, lin
         stop=stop,
         date=date,
         year=year,
-        people=parse_list(row.get("people", "")),
-        pets=parse_list(row.get("pets", "")),
-        locations=parse_list(row.get("locations", "")),
-        occasions=parse_list(row.get("occasions", "")),
+        people=resolve_reference_values(row.get("people", ""), "people", aliases, line_number),
+        pets=resolve_reference_values(row.get("pets", ""), "pets", aliases, line_number),
+        locations=resolve_reference_values(row.get("locations", ""), "locations", aliases, line_number),
+        occasions=resolve_reference_values(row.get("occasions", ""), "occasions", aliases, line_number),
         recapture=recapture,
     )
 
@@ -283,6 +301,43 @@ def parse_list(value: str) -> tuple[str, ...]:
     else:
         parts = value.split(";")
     return tuple(part.strip() for part in parts if part.strip())
+
+
+def reference_aliases(project_root: Path) -> dict[str, dict[str, str]]:
+    aliases: dict[str, dict[str, str]] = {}
+    library_root = project_root / "assets" / "library"
+    for field_name, filename in REFERENCE_FILES.items():
+        values = read_yaml(library_root / filename).get(field_name, {})
+        field_aliases: dict[str, str] = {}
+        for key, label in values.items():
+            canonical = str(key)
+            field_aliases[reference_signature(canonical)] = canonical
+            field_aliases[reference_signature(str(label))] = canonical
+        aliases[field_name] = field_aliases
+    return aliases
+
+
+def resolve_reference_values(
+    value: str,
+    field_name: str,
+    aliases: dict[str, dict[str, str]],
+    line_number: int,
+) -> tuple[str, ...]:
+    canonical_values: list[str] = []
+    for raw_value in parse_list(value):
+        canonical = aliases[field_name].get(reference_signature(raw_value))
+        if canonical is None:
+            raise SystemExit(
+                f"CSV line {line_number}: unknown {field_name} value {raw_value!r}. "
+                f"Add it to assets/library/{REFERENCE_FILES[field_name]} first."
+            )
+        canonical_values.append(canonical)
+    return tuple(canonical_values)
+
+
+def reference_signature(value: str) -> str:
+    normalized = value.strip().casefold().replace("’", "'").replace("‘", "'")
+    return re.sub(r"[\s_-]+", " ", normalized)
 
 
 def parse_time(value: str) -> Decimal:

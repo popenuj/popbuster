@@ -349,7 +349,30 @@ Each Popbuster unit will authenticate to a small delivery service with its own r
 
 When a tape UID is not available locally, Popbuster should first check for updates when it has Wi-Fi. If it does not have Wi-Fi, it should offer the phone-first Wi-Fi setup flow. After a successful update, it rechecks the tape UID; a UID still absent from the refreshed catalog leads to the friendly support screen.
 
-The appliance controller already owns this Wi-Fi-triggered retry flow. Its current delivery adapter is intentionally disabled until the Drive-backed service and manifest format are implemented, so the gift units cannot accidentally rely on an unauthenticated or broad-credential download path.
+The appliance controller already owns this Wi-Fi-triggered retry flow. The Drive-backed service is not implemented yet, so ordinary Popbuster units retain the safe default of no remote media delivery.
+
+#### Local Package Development
+
+The delivery core has a deliberately local, checksum-verified package format now. It makes the eventual Drive transport replaceable: Drive only needs to obtain a package before the same installer validates and applies it. A package includes the full catalog plus the selected clips, and its manifest records a revision, byte count, and SHA-256 checksum for every file.
+
+Build a test package on the Mac without changing the catalog or source clips:
+
+```bash
+cd "$HOME/Documents/Popbuster"
+scripts/build-library-package \
+  --output /tmp/popbuster-library-test \
+  --tape rinaldi_popenuck_1996 \
+  --revision test-001
+```
+
+Copy that directory to a test Pi, then apply it directly:
+
+```bash
+cd ~/popbuster
+scripts/apply-library-package /path/to/popbuster-library-test
+```
+
+The command validates every source file before it changes Popbuster's library. Repeating a package with the same revision is a no-op. This is development and staging tooling only: it does not download from Google Drive, authenticate a device, show download progress, or restart the app.
 
 ### Pi DSI Display
 
@@ -690,7 +713,9 @@ The batch importer accepts the library key or its displayed label for
 `people`, `pets`, `locations`, and `occasions`, without caring about case. For
 example, `John|Gillian|Grandpa Walter` is normalized to `john|gillian|walter`.
 This makes spreadsheet auto-capitalization harmless. Values that are not yet
-in the corresponding library YAML file still fail early with a clear message.
+in the corresponding library YAML file cause the batch to list every missing
+value, grouped by the YAML file that needs updating, before it creates clips or
+edits the library.
 
 Then cut and catalog the batch:
 
@@ -698,14 +723,26 @@ Then cut and catalog the batch:
 scripts/cut-clip-batch popenucks_december_1991_summer_1993
 ```
 
-The batch script defaults to a per-tape folder on the external capture SSD:
+The batch script defaults to the iMovie-ready MP4 when present, then falls
+back to the original MKV. Its expected per-tape SSD layout is:
 
 ```text
 /Volumes/2TB Ex SSD/<tape_id>/<tape_id>.mkv
+/Volumes/2TB Ex SSD/<tape_id>/<tape_id>.mp4
 /Volumes/2TB Ex SSD/<tape_id>/<tape_id>.csv
 ```
 
 It writes each clip to `assets/videos/home_videos/<tape_id>/<id>.mp4`, computes duration from the start/stop times, appends records to `assets/library/videos.yml`, and runs `scripts/validate-library`. Use `--dry-run` to preview the cut commands and YAML without writing files.
+
+If a batch is interrupted after rendering some clips but before it can append the
+metadata, resume it without re-encoding completed files:
+
+```bash
+scripts/cut-clip-batch <tape_id> --resume
+```
+
+`--resume` is intentionally explicit: without it, an existing output remains
+an error so a normal batch cannot silently reuse an old or mismatched clip.
 
 If the files do not use the tape id as their name, pass them explicitly:
 
@@ -1013,7 +1050,7 @@ This is the shared working list for Popbuster. Keep it practical and revise it w
 - [x] Choose Google Drive as the canonical remote library and human-shareable archive.
 - [x] Decide that units use individual revocable delivery-service tokens rather than broad Google Drive credentials.
 - [ ] Define the delivery-service manifest, device registration, and acknowledgement format.
-- [ ] Define a local cache/package format for catalog, application, and future video drops.
+- [x] Define a local checksum-verified package format for catalog and future video drops.
 - [x] Add the controller flow for locally unavailable tape UIDs: connect Wi-Fi, refresh, then retry the RFID lookup.
 - [ ] Implement the Drive-backed delivery adapter for that controller flow.
 - [ ] Add a friendly support/error screen for missing videos or failed downloads.

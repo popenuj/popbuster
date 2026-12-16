@@ -34,7 +34,7 @@ from popbuster.adapters.gpio_buttons import (
 from popbuster.adapters.rc522 import RC522TapeReader, RC522Unavailable, rc522_available
 from popbuster.catalog import TapeCatalog
 from popbuster.config import AppConfig, ConfigStore
-from popbuster.delivery import UnconfiguredLibraryUpdater
+from popbuster.delivery import library_updater_for_source
 from popbuster.input import InputAction
 from popbuster.power import SystemPowerControl
 from popbuster.ports import HomeMenuView, PauseMenuView, PlaybackContext, WifiSetupView
@@ -1312,7 +1312,7 @@ class DesktopApp:
             video=self.adapter,
             wifi_setup=WifiSetupLauncher(PROJECT_ROOT),
             wifi=DemoWifi() if sys.platform == "darwin" else NetworkManagerWifi(),
-            library_updater=UnconfiguredLibraryUpdater(),
+            library_updater=library_updater_for_source(PROJECT_ROOT),
             catalog_loader=load_catalog,
             power=SystemPowerControl(enabled=sys.platform.startswith("linux")),
         )

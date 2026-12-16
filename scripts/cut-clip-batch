@@ -77,10 +77,15 @@ class ClipRow:
 def main() -> int:
     args = parse_args()
     project_root = Path(args.project_root)
-    input_path = args.input or default_source_path(args.tape_id, "mkv")
+    input_path = args.input or default_input_path(args.tape_id)
     csv_path = args.csv or default_source_path(args.tape_id, "csv")
+    if not input_path.is_file():
+        raise SystemExit(
+            f"Input video not found: {input_path}\n"
+            "Use --input PATH to choose a different recording."
+        )
     aliases = reference_aliases(project_root)
-    rows = read_rows(project_root, csv_path, args.tape_id, aliases)
+    rows = read_rows(project_root, csv_path, args.tape_id, aliases, args.resume)
 
     if not rows:
         print("No clips found in batch CSV.")
@@ -90,6 +95,9 @@ def main() -> int:
 
     for row in rows:
         output_path = project_root / row.output_path
+        if output_path.exists() and args.resume:
+            print(f"Reusing existing clip: {output_path}")
+            continue
         command = [
             str(project_root / "scripts" / "cut-clip"),
             str(input_path.expanduser()),
@@ -122,7 +130,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--input",
         type=Path,
-        help="Full OBS capture file. Defaults to /Volumes/2TB Ex SSD/<tape_id>/<tape_id>.mkv.",
+        help="Full tape recording. Defaults to the iMovie MP4, folder MKV, or top-level MKV for the tape id.",
     )
     parser.add_argument(
         "--csv",
@@ -133,6 +141,11 @@ def parse_args() -> argparse.Namespace:
         "--dry-run",
         action="store_true",
         help="Print cut commands and YAML without creating clips or editing videos.yml.",
+    )
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="Reuse existing output clips and continue a batch that was interrupted before cataloging.",
     )
     parser.add_argument(
         "--project-root",
@@ -146,13 +159,26 @@ def default_source_path(tape_id: str, extension: str) -> Path:
     return DEFAULT_SOURCE_ROOT / tape_id / f"{tape_id}.{extension}"
 
 
+def default_input_path(tape_id: str) -> Path:
+    candidates = (
+        default_source_path(tape_id, "mp4"),
+        default_source_path(tape_id, "mkv"),
+        DEFAULT_SOURCE_ROOT / f"{tape_id}.mkv",
+    )
+    return next((path for path in candidates if path.is_file()), candidates[0])
+
+
 def read_rows(
     project_root: Path,
     csv_path: Path,
     default_tape_id: str,
     aliases: dict[str, dict[str, str]],
+    allow_existing_output: bool,
 ) -> list[ClipRow]:
     rows: list[ClipRow] = []
+    unknown_references: dict[str, set[str]] = {
+        field_name: set() for field_name in REFERENCE_FILES
+    }
     csv_path = csv_path.expanduser()
     if not csv_path.exists():
         raise SystemExit(f"Batch CSV not found: {csv_path}")
@@ -175,9 +201,20 @@ def read_rows(
                 row = normalize_row(raw_row)
                 if should_skip(row):
                     continue
-                rows.append(parse_row(project_root, row, default_tape_id, index, aliases))
+                rows.append(
+                    parse_row(
+                        project_root,
+                        row,
+                        default_tape_id,
+                        index,
+                        aliases,
+                        unknown_references,
+                        allow_existing_output,
+                    )
+                )
         except UnicodeDecodeError as error:
             raise SystemExit(f"{csv_path} is not a UTF-8 CSV export.") from error
+    report_unknown_references(unknown_references)
     return rows
 
 
@@ -213,6 +250,8 @@ def parse_row(
     default_tape_id: str,
     line_number: int,
     aliases: dict[str, dict[str, str]],
+    unknown_references: dict[str, set[str]],
+    allow_existing_output: bool,
 ) -> ClipRow:
     clip_id = required(row, "id", line_number)
     tape_id = row.get("tape_id") or default_tape_id
@@ -233,10 +272,18 @@ def parse_row(
         stop=stop,
         date=date,
         year=year,
-        people=resolve_reference_values(row.get("people", ""), "people", aliases, line_number),
-        pets=resolve_reference_values(row.get("pets", ""), "pets", aliases, line_number),
-        locations=resolve_reference_values(row.get("locations", ""), "locations", aliases, line_number),
-        occasions=resolve_reference_values(row.get("occasions", ""), "occasions", aliases, line_number),
+        people=resolve_reference_values(
+            row.get("people", ""), "people", aliases, unknown_references
+        ),
+        pets=resolve_reference_values(
+            row.get("pets", ""), "pets", aliases, unknown_references
+        ),
+        locations=resolve_reference_values(
+            row.get("locations", ""), "locations", aliases, unknown_references
+        ),
+        occasions=resolve_reference_values(
+            row.get("occasions", ""), "occasions", aliases, unknown_references
+        ),
         recapture=recapture,
     )
 
@@ -253,7 +300,7 @@ def parse_row(
     _ = clip.duration
 
     output_path = project_root / clip.output_path
-    if output_path.exists():
+    if output_path.exists() and not allow_existing_output:
         raise SystemExit(f"CSV line {line_number}: output already exists: {output_path}")
 
     return clip
@@ -321,18 +368,33 @@ def resolve_reference_values(
     value: str,
     field_name: str,
     aliases: dict[str, dict[str, str]],
-    line_number: int,
+    unknown_references: dict[str, set[str]],
 ) -> tuple[str, ...]:
     canonical_values: list[str] = []
     for raw_value in parse_list(value):
         canonical = aliases[field_name].get(reference_signature(raw_value))
         if canonical is None:
-            raise SystemExit(
-                f"CSV line {line_number}: unknown {field_name} value {raw_value!r}. "
-                f"Add it to assets/library/{REFERENCE_FILES[field_name]} first."
-            )
+            unknown_references[field_name].add(raw_value)
+            continue
         canonical_values.append(canonical)
     return tuple(canonical_values)
+
+
+def report_unknown_references(unknown_references: dict[str, set[str]]) -> None:
+    missing_fields = [
+        (field_name, values)
+        for field_name, values in unknown_references.items()
+        if values
+    ]
+    if not missing_fields:
+        return
+    lines = ["CSV references missing from the Popbuster library:"]
+    for field_name, values in missing_fields:
+        filename = REFERENCE_FILES[field_name]
+        formatted_values = ", ".join(sorted(values, key=str.casefold))
+        lines.append(f"- {filename}: {formatted_values}")
+    lines.append("Add the needed values to those YAML files, then run the batch again.")
+    raise SystemExit("\n".join(lines))
 
 
 def reference_signature(value: str) -> str:

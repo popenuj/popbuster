@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Run with Popbuster's installed dependencies even from an ordinary shell.
+set -euo pipefail
+
+project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+exec "$project_root/.venv/bin/python" -m popbuster.package_builder "$@"

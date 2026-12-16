@@ -664,6 +664,25 @@ tapes:
       occasions: [christmas]
 ```
 
+A personalized present tape is simply a curated tape that filters on its
+recipient. It is still a real, RFID-tagged physical VHS object, but it plays a
+collection rather than one original recording:
+
+```yaml
+tapes:
+  - id: caroline_collection
+    title: Caroline's Home Movies
+    rfid_uids:
+      - 88:04:79:E9
+    filters:
+      people: [caroline]
+```
+
+The videos retain their original `tape_id`; Popbuster gathers every locally
+available clip tagged `caroline` into the collection queue. Add an
+`assets/images/caroline_collection.jpg` label image if the collection should
+have its own tape-label artwork in the home menu.
+
 `rfid_uids` is the preferred way to connect unmodified physical tags to a tape. Read each one with `sudo scripts/probe-rc522`, then add it to that tape's UID list. This lets every sister's physical copy of the same tape use its own immutable UID. `rfid_payload` remains supported for the original MIFARE Classic test fob, but Popbuster does not need to write data to normal tape tags.
 
 After editing the library, validate it from the project root:

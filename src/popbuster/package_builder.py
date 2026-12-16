@@ -8,8 +8,7 @@ import json
 from pathlib import Path
 import shutil
 
-import yaml
-
+from popbuster.catalog import TapeCatalog
 from popbuster.delivery import MANIFEST_FILENAME, PACKAGE_FORMAT, sha256_file
 
 
@@ -89,16 +88,13 @@ def all_media_paths() -> list[Path]:
 
 
 def media_paths_for_tape(tape_id: str) -> list[Path]:
-    videos_path = PROJECT_ROOT / "assets" / "library" / "videos.yml"
-    videos = yaml.safe_load(videos_path.read_text(encoding="utf-8")).get("videos", [])
-    paths: list[Path] = []
-    for video in videos:
-        if str(video.get("tape_id", "")) != tape_id:
-            continue
-        paths.append(Path("assets") / str(video["file"]))
-    if not paths:
-        raise SystemExit(f"No local clips are assigned to tape id: {tape_id}")
-    return paths
+    catalog = TapeCatalog.from_library(PROJECT_ROOT / "assets" / "library")
+    queue = catalog.queue_for_tape(tape_id)
+    if not queue:
+        raise SystemExit(f"No local clips are available for tape id: {tape_id}")
+
+    media_root = (PROJECT_ROOT / "assets").resolve()
+    return [Path("assets") / tape.video_path.relative_to(media_root) for tape in queue]
 
 
 if __name__ == "__main__":

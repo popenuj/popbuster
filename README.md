@@ -756,15 +756,16 @@ back to the original MKV. Its expected per-tape SSD layout is:
 
 It writes each clip to `assets/videos/home_videos/<tape_id>/<id>.mp4`, computes duration from the start/stop times, appends records to `assets/library/videos.yml`, and runs `scripts/validate-library`. Use `--dry-run` to preview the cut commands and YAML without writing files.
 
-If a batch is interrupted after rendering some clips but before it can append the
-metadata, resume it without re-encoding completed files:
+If a batch is interrupted, resume it without re-encoding completed files or
+duplicating clip records that already made it into `videos.yml`:
 
 ```bash
 scripts/cut-clip-batch <tape_id> --resume
 ```
 
-`--resume` is intentionally explicit: without it, an existing output remains
-an error so a normal batch cannot silently reuse an old or mismatched clip.
+`--resume` is intentionally explicit: without it, an existing output or clip
+record remains an error so a normal batch cannot silently reuse an old or
+mismatched clip.
 
 If the files do not use the tape id as their name, pass them explicitly:
 

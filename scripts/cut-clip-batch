@@ -91,9 +91,13 @@ def main() -> int:
         print("No clips found in batch CSV.")
         return 0
 
-    validate_rows(project_root, rows)
+    rows_to_append = validate_rows(project_root, rows, args.resume)
 
-    for row in rows:
+    if args.resume and len(rows_to_append) != len(rows):
+        completed = len(rows) - len(rows_to_append)
+        print(f"Skipping {completed} already cataloged clip(s).")
+
+    for row in rows_to_append:
         output_path = project_root / row.output_path
         if output_path.exists() and args.resume:
             print(f"Reusing existing clip: {output_path}")
@@ -112,11 +116,12 @@ def main() -> int:
     if args.dry_run:
         print()
         print("YAML preview:")
-        print(render_video_entries(rows), end="")
+        print(render_video_entries(rows_to_append), end="")
         return 0
 
     videos_path = project_root / "assets" / "library" / "videos.yml"
-    append_video_entries(videos_path, rows)
+    if rows_to_append:
+        append_video_entries(videos_path, rows_to_append)
 
     subprocess.run([str(project_root / "scripts" / "validate-library")], check=True)
     return 0
@@ -145,7 +150,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--resume",
         action="store_true",
-        help="Reuse existing output clips and continue a batch that was interrupted before cataloging.",
+        help="Skip cataloged clips, reuse rendered clips, and continue an interrupted batch.",
     )
     parser.add_argument(
         "--project-root",
@@ -418,23 +423,49 @@ def parse_time(value: str) -> Decimal:
     return total
 
 
-def validate_rows(project_root: Path, rows: list[ClipRow]) -> None:
+def validate_rows(
+    project_root: Path,
+    rows: list[ClipRow],
+    allow_cataloged_rows: bool,
+) -> list[ClipRow]:
     videos_path = project_root / "assets" / "library" / "videos.yml"
     tapes_path = project_root / "assets" / "library" / "tapes.yml"
     videos = read_yaml(videos_path).get("videos", [])
     tapes = read_yaml(tapes_path).get("tapes", [])
-    existing_ids = {str(video.get("id")) for video in videos}
+    existing_videos = {str(video.get("id")): video for video in videos}
     known_tape_ids = {str(tape.get("id")) for tape in tapes}
     batch_ids: set[str] = set()
+    rows_to_append: list[ClipRow] = []
 
     for row in rows:
-        if row.clip_id in existing_ids:
-            raise SystemExit(f"{row.clip_id}: already exists in videos.yml.")
         if row.clip_id in batch_ids:
             raise SystemExit(f"{row.clip_id}: duplicate id in batch CSV.")
         if row.tape_id not in known_tape_ids:
             raise SystemExit(f"{row.clip_id}: unknown tape_id '{row.tape_id}' in tapes.yml.")
         batch_ids.add(row.clip_id)
+
+        existing_video = existing_videos.get(row.clip_id)
+        if existing_video is None:
+            rows_to_append.append(row)
+            continue
+        if not allow_cataloged_rows:
+            raise SystemExit(f"{row.clip_id}: already exists in videos.yml.")
+
+        expected_file = row.asset_path.as_posix()
+        actual_file = str(existing_video.get("file", ""))
+        if actual_file != expected_file:
+            raise SystemExit(
+                f"{row.clip_id}: existing videos.yml record uses {actual_file!r}, "
+                f"not the expected {expected_file!r}."
+            )
+        output_path = project_root / row.output_path
+        if not output_path.is_file():
+            raise SystemExit(
+                f"{row.clip_id}: already exists in videos.yml but its clip file is missing: "
+                f"{output_path}"
+            )
+
+    return rows_to_append
 
 
 def read_yaml(path: Path) -> dict[str, Any]:

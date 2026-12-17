@@ -136,7 +136,7 @@ class PopbusterController:
             for category_id in HOME_FILTER_ORDER
         }
         self.active_home_filters: dict[str, tuple[str | int, ...]] = {}
-        self.pending_rfid_tag: tuple[str, str | None] | None = None
+        self.pending_rfid_uid: str | None = None
         self.wifi_setup_return_state = ApplianceState.SETTINGS
         self.last_wifi_connected: bool | None = None
 
@@ -167,30 +167,18 @@ class PopbusterController:
         print(f"popbuster: inserting tape {tape_id}", flush=True)
         self._start_queue(queue, self.catalog.title_for_tape(tape_id))
 
-    def insert_rfid_payload(self, payload: str) -> None:
-        """Insert a configured legacy payload-based test tape."""
-        tape_id = self.catalog.tape_id_for_rfid_payload(payload)
-        if tape_id is None:
-            if self.state in {ApplianceState.IDLE, ApplianceState.ERROR, ApplianceState.MENU}:
-                self._error("UNKNOWN TAPE")
-            return
-        print(f"popbuster: recognized RFID payload {payload!r} as {tape_id}", flush=True)
-        self.insert_tape(tape_id)
-
-    def insert_rfid_tag(self, uid: str, payload: str | None = None) -> None:
-        """Insert a configured physical tag, preferring its immutable UID."""
+    def insert_rfid_tag(self, uid: str) -> None:
+        """Insert a configured physical tag by its immutable hardware UID."""
         tape_id = self.catalog.tape_id_for_rfid_uid(uid)
-        if tape_id is None and payload is not None:
-            tape_id = self.catalog.tape_id_for_rfid_payload(payload)
         if tape_id is None:
             if self.state in {ApplianceState.IDLE, ApplianceState.ERROR, ApplianceState.MENU}:
-                self._request_library_refresh(uid, payload)
+                self._request_library_refresh(uid)
             return
         print(f"popbuster: recognized RFID UID {uid!r} as {tape_id}", flush=True)
         if self.catalog.queue_for_tape(tape_id):
             self.insert_tape(tape_id)
         elif self.state in {ApplianceState.IDLE, ApplianceState.ERROR, ApplianceState.MENU}:
-            self._request_library_refresh(uid, payload)
+            self._request_library_refresh(uid)
 
     def start_shuffle_playback(self) -> None:
         if self.state not in {ApplianceState.IDLE, ApplianceState.ERROR, ApplianceState.MENU}:
@@ -596,7 +584,7 @@ class PopbusterController:
         if self.state != ApplianceState.WIFI_SETUP:
             return
         self.wifi_setup.stop()
-        self.pending_rfid_tag = None
+        self.pending_rfid_uid = None
         self._return_from_wifi_setup()
 
     def poll_background(self) -> None:
@@ -610,7 +598,7 @@ class PopbusterController:
                 return
             self.wifi_setup.stop()
             self.state = self.wifi_setup_return_state
-            if self.pending_rfid_tag is not None:
+            if self.pending_rfid_uid is not None:
                 self._refresh_pending_library()
             else:
                 self._return_from_wifi_setup()
@@ -625,8 +613,8 @@ class PopbusterController:
     def shutdown(self) -> None:
         self.wifi_setup.stop()
 
-    def _request_library_refresh(self, uid: str, payload: str | None) -> None:
-        self.pending_rfid_tag = (uid, payload)
+    def _request_library_refresh(self, uid: str) -> None:
+        self.pending_rfid_uid = uid
         status = self.wifi.status()
         if status.connected and status.ssid != "popbuster-setup":
             self._refresh_pending_library()
@@ -634,21 +622,19 @@ class PopbusterController:
         self.open_wifi_setup(return_state=self.state)
 
     def _refresh_pending_library(self) -> None:
-        if self.pending_rfid_tag is None:
+        if self.pending_rfid_uid is None:
             return
-        uid, payload = self.pending_rfid_tag
+        uid = self.pending_rfid_uid
         self.display.show_status("CHECKING FOR TAPE UPDATES...")
         result = self.library_updater.refresh()
         if not result.succeeded:
-            self.pending_rfid_tag = None
+            self.pending_rfid_uid = None
             self._error(f"UPDATE CHECK FAILED: {result.detail}")
             return
 
         self.catalog = self.catalog_loader()
-        self.pending_rfid_tag = None
+        self.pending_rfid_uid = None
         tape_id = self.catalog.tape_id_for_rfid_uid(uid)
-        if tape_id is None and payload is not None:
-            tape_id = self.catalog.tape_id_for_rfid_payload(payload)
         if tape_id is not None and self.catalog.queue_for_tape(tape_id):
             self.insert_tape(tape_id)
             return

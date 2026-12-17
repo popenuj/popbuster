@@ -370,7 +370,6 @@ prototype validation before they appear in consumer copy.
 | No configured tapes available to the legacy default-tape action | `NO TAPES CONFIGURED` |
 | A selected tape has no playable local clips | `NO VIDEOS FOUND` |
 | No locally installed clips are available for shuffle playback | `NO LOCAL VIDEOS FOUND` |
-| Unknown legacy RFID payload | `UNKNOWN TAPE` |
 | Wi-Fi setup cannot start | `WI-FI SETUP FAILED: <detail>` |
 | Shutdown request is rejected | `UNABLE TO POWER OFF` followed by `PLEASE TRY AGAIN.` |
 

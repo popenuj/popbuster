@@ -43,7 +43,6 @@ class TapeDefinition:
     title: str
     filters: dict[str, tuple[Any, ...]]
     rfid_uids: tuple[str, ...] = field(default_factory=tuple)
-    rfid_payload: str | None = None
 
 
 @dataclass(frozen=True)
@@ -100,7 +99,6 @@ class TapeCatalog:
                 title=str(raw_tape["title"]),
                 filters=_normalize_filters(raw_tape.get("filters", {})),
                 rfid_uids=_normalize_rfid_uids(raw_tape),
-                rfid_payload=_optional_string(raw_tape.get("rfid_payload")),
             )
             for raw_tape in raw_tapes
         ]
@@ -121,13 +119,6 @@ class TapeCatalog:
         if not tape_definition.filters:
             return [tape for tape in self.available() if tape.tape_id == tape_id]
         return self.filter_videos(tape_definition.filters)
-
-    def tape_id_for_rfid_payload(self, payload: str) -> str | None:
-        """Resolve an intentionally provisioned physical-tag payload to a tape."""
-        for tape_definition in self._tape_definitions.values():
-            if tape_definition.rfid_payload == payload:
-                return tape_definition.id
-        return None
 
     def tape_id_for_rfid_uid(self, uid: str) -> str | None:
         """Resolve an unmodified physical tag by its normalized hardware UID."""

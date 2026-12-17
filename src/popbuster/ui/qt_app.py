@@ -1612,7 +1612,7 @@ class DesktopApp:
             return
 
         self.handled_rfid_uid = tag.uid
-        self.controller.insert_rfid_tag(tag.uid, tag.payload)
+        self.controller.insert_rfid_tag(tag.uid)
         if self.controller.state == ApplianceState.BUMPER:
             self.bumper_timer.start()
 

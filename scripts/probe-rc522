@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Identify or deliberately provision one ISO/IEC 14443A tag through an MFRC522 reader.
-
-This is a bench tool, not the Popbuster RFID integration. It is read-only unless
-both --write-payload and --confirm-write are given. Run it with sudo so it can
-hold the RC522 reset pin high.
-"""
+"""Identify one ISO/IEC 14443A tag through an MFRC522 reader without writing it."""
 
 from __future__ import annotations
 
@@ -31,7 +26,6 @@ FIFO_LEVEL_REG = 0x0A
 CONTROL_REG = 0x0C
 BIT_FRAMING_REG = 0x0D
 MODE_REG = 0x11
-STATUS2_REG = 0x08
 TX_CONTROL_REG = 0x14
 TX_ASK_REG = 0x15
 CRC_RESULT_REG_H = 0x21
@@ -43,19 +37,12 @@ T_RELOAD_REG_L = 0x2D
 VERSION_REG = 0x37
 
 PCD_IDLE = 0x00
-PCD_AUTHENT = 0x0E
 PCD_CALC_CRC = 0x03
 PCD_TRANSCEIVE = 0x0C
 PCD_SOFT_RESET = 0x0F
 PICC_REQA = 0x26
 PICC_ANTICOLL = 0x93
 PICC_SELECT = 0x93
-PICC_AUTH_KEY_A = 0x60
-PICC_READ = 0x30
-PICC_WRITE = 0xA0
-
-MIFARE_DEFAULT_KEY = [0xFF] * 6
-MIFARE_ACK = 0x0A
 
 SAK_TYPES = {
     0x00: "MIFARE Ultralight / NTAG-style tag",
@@ -141,48 +128,6 @@ class RC522:
             return None
         return response[0]
 
-    def authenticate(self, block: int, uid: list[int]) -> bool:
-        payload = [PICC_AUTH_KEY_A, block, *MIFARE_DEFAULT_KEY, *uid[-4:]]
-        self.write(COM_I_EN_REG, 0x92)
-        self.clear_bits(COM_IRQ_REG, 0x80)
-        self.set_bits(FIFO_LEVEL_REG, 0x80)
-        self.write(COMMAND_REG, PCD_IDLE)
-        for value in payload:
-            self.write(FIFO_DATA_REG, value)
-        self.write(COMMAND_REG, PCD_AUTHENT)
-
-        deadline = time.monotonic() + 0.05
-        while time.monotonic() < deadline:
-            irq = self.read(COM_IRQ_REG)
-            if irq & 0x11:
-                break
-            time.sleep(0.001)
-
-        return not (self.read(ERROR_REG) & 0x13) and bool(self.read(STATUS2_REG) & 0x08)
-
-    def stop_crypto(self) -> None:
-        self.clear_bits(STATUS2_REG, 0x08)
-
-    def read_block(self, block: int) -> list[int] | None:
-        frame = [PICC_READ, block]
-        response, bits = self.transceive(frame + self.calculate_crc(frame))
-        if response is None or bits != 0x90 or len(response) < 16:
-            return None
-        return response[:16]
-
-    def write_block(self, block: int, data: bytes) -> bool:
-        if len(data) != 16:
-            raise ValueError("MIFARE Classic blocks are exactly 16 bytes")
-
-        command = [PICC_WRITE, block]
-        response, bits = self.transceive(command + self.calculate_crc(command))
-        if response is None or bits != 4 or (response[0] & 0x0F) != MIFARE_ACK:
-            return False
-
-        payload = list(data)
-        response, bits = self.transceive(payload + self.calculate_crc(payload))
-        return response is not None and bits == 4 and (response[0] & 0x0F) == MIFARE_ACK
-
     def transceive(self, payload: list[int]) -> tuple[list[int] | None, int]:
         self.write(COM_I_EN_REG, 0xF7)
         self.clear_bits(COM_IRQ_REG, 0x80)
@@ -216,9 +161,6 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--device", type=int, default=0, help="SPI device/CE number (default: 0)")
     parser.add_argument("--reset-pin", type=int, default=25, help="RC522 reset GPIO (default: 25)")
     parser.add_argument("--timeout", type=float, default=20, help="Seconds to wait for one tag")
-    parser.add_argument("--block", type=int, default=4, help="MIFARE Classic data block (default: 4)")
-    parser.add_argument("--write-payload", help="UTF-8 payload to write to one 16-byte MIFARE data block")
-    parser.add_argument("--confirm-write", action="store_true", help="Required with --write-payload")
     parser.add_argument("--expected-uid", help="Abort unless the presented UID matches, e.g. 03:4B:7C:00")
     parser.add_argument(
         "--watch",
@@ -234,44 +176,10 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def payload_bytes(payload: str) -> bytes:
-    encoded = payload.encode("utf-8")
-    if not encoded:
-        raise ValueError("Payload cannot be empty")
-    if len(encoded) > 16:
-        raise ValueError("Payload must fit in one 16-byte MIFARE Classic data block")
-    return encoded.ljust(16, b"\0")
-
-
-def printable_data(data: list[int]) -> str:
-    return bytes(data).rstrip(b"\0").decode("utf-8", errors="replace")
-
-
 def main() -> int:
     args = parse_args()
-    if args.write_payload and not args.confirm_write:
-        print("Refusing to write without --confirm-write.", file=sys.stderr)
-        return 2
-    if args.confirm_write and not args.write_payload:
-        print("--confirm-write requires --write-payload.", file=sys.stderr)
-        return 2
-    if args.watch and args.write_payload:
-        print("--watch is read-only and cannot be combined with --write-payload.", file=sys.stderr)
-        return 2
     if args.interval <= 0:
         print("--interval must be greater than zero.", file=sys.stderr)
-        return 2
-    if args.write_payload:
-        try:
-            payload_bytes(args.write_payload)
-        except ValueError as error:
-            print(error, file=sys.stderr)
-            return 2
-    if not 0 <= args.block <= 63:
-        print("MIFARE Classic 1K blocks must be between 0 and 63.", file=sys.stderr)
-        return 2
-    if args.block in {0, 3, 7, 11, 15, 19, 23, 27, 31, 35, 39, 43, 47, 51, 55, 59, 63}:
-        print("Refusing to use a manufacturer or sector-trailer block.", file=sys.stderr)
         return 2
 
     subprocess.run(["pinctrl", "set", str(args.reset_pin), "op", "dh"], check=True)
@@ -329,36 +237,10 @@ def main() -> int:
                 print(f"ATQA: {':'.join(f'{value:02X}' for value in atqa)}")
                 print(f"SAK: 0x{sak:02X} ({SAK_TYPES.get(sak, 'unknown tag type')})")
 
-            if not args.write_payload:
-                if args.watch:
-                    time.sleep(args.interval)
-                    continue
-                return 0
-            if sak not in {0x08, 0x09, 0x18}:
-                print("This provisioning mode supports MIFARE Classic-style tags only.", file=sys.stderr)
-                return 2
-            if not reader.authenticate(args.block, uid):
-                print("Authentication failed. The tag may not use the default MIFARE key.", file=sys.stderr)
-                return 1
-            try:
-                existing = reader.read_block(args.block)
-                if existing is None:
-                    print("Could not read the selected data block.", file=sys.stderr)
-                    return 1
-                print(f"Block {args.block} before write: {printable_data(existing)!r}")
-
-                data = payload_bytes(args.write_payload)
-                if not reader.write_block(args.block, data):
-                    print("Tag rejected the write.", file=sys.stderr)
-                    return 1
-                verified = reader.read_block(args.block)
-                if verified != list(data):
-                    print("Write completed but verification failed.", file=sys.stderr)
-                    return 1
-                print(f"Block {args.block} now contains: {printable_data(verified)!r}")
-                return 0
-            finally:
-                reader.stop_crypto()
+            if args.watch:
+                time.sleep(args.interval)
+                continue
+            return 0
 
         if not args.watch:
             print("No tag detected before timeout.", file=sys.stderr)

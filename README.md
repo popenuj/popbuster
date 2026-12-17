@@ -683,7 +683,10 @@ available clip tagged `caroline` into the collection queue. Add an
 `assets/images/caroline_collection.jpg` label image if the collection should
 have its own tape-label artwork in the home menu.
 
-`rfid_uids` is the preferred way to connect unmodified physical tags to a tape. Read each one with `sudo scripts/probe-rc522`, then add it to that tape's UID list. This lets every sister's physical copy of the same tape use its own immutable UID. `rfid_payload` remains supported for the original MIFARE Classic test fob, but Popbuster does not need to write data to normal tape tags.
+`rfid_uids` connects unmodified physical tags to a tape. Read each one with `sudo scripts/probe-rc522`, then add it to that tape's UID list. This lets every sister's physical copy of the same tape use its own immutable UID. Popbuster never writes to or reads tag memory.
+
+`rfid_payload` was used only by an early test-fob experiment. It is no longer
+supported; remove any old `rfid_payload` entry when editing that tape record.
 
 After editing the library, validate it from the project root:
 
@@ -933,21 +936,6 @@ sudo scripts/probe-rc522 --watch
 
 It reports each successful scan every 0.25 seconds while a tag is in range. Use `--interval 0.5` for fewer repeated readings, and press `Ctrl+C` to stop.
 
-The included fob identifies as a MIFARE Classic-compatible tag. To write a short, explicit test payload to safe data block `4`, first confirm its UID with the read-only probe, then use the UID as a guard:
-
-```sh
-sudo scripts/probe-rc522 \
-  --expected-uid 03:4B:7C:00 \
-  --write-payload PB1:TEST \
-  --confirm-write
-```
-
-This never writes the manufacturer block (`0`) or a sector-trailer block. The tag must use the standard MIFARE Classic default key; the command reads the block before writing and verifies the result afterward.
-
-### RC522 Fob As A Tape
-
-The current MIFARE Classic test fob is provisioned as `PB1:TEST`. That payload is mapped in `assets/library/tapes.yml` to the `Rinaldi Popenuck 1996` source-tape collection, so placing the fob on the reader from Popbuster's home screen starts that collection just like a physical tape.
-
 After deploying the application, install the small boot service that holds RC522 `RST` (GPIO25) high before the kiosk session starts:
 
 ```sh
@@ -956,7 +944,7 @@ scripts/install-pi-rc522
 sudo reboot
 ```
 
-The application detects `/dev/spidev0.0` automatically. macOS development remains unchanged when no reader is present. A presented tag is only acted on once; remove it before presenting it again. Popbuster checks an immutable `rfid_uid` first, then falls back to the fob's legacy `rfid_payload`, so the small tape stickers need no writes or separate NFC adapter.
+The application detects `/dev/spidev0.0` automatically. macOS development remains unchanged when no reader is present. A presented tag is only acted on once; remove it before presenting it again. Popbuster identifies a tape solely by its immutable UID, so the small tape stickers need no writes or separate NFC adapter.
 
 ### MAX98357A Internal Audio
 

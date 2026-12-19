@@ -126,6 +126,8 @@ class LibraryUpdaterPort(Protocol):
 
 
 class PowerPort(Protocol):
-    """Requests a clean operating-system shutdown when the appliance powers off."""
+    """Requests a clean operating-system power transition."""
 
     def power_off(self) -> bool: ...
+
+    def restart(self) -> bool: ...

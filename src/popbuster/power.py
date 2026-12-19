@@ -12,11 +12,17 @@ class SystemPowerControl:
         self.enabled = enabled
 
     def power_off(self) -> bool:
+        return self._request("power-off", "poweroff")
+
+    def restart(self) -> bool:
+        return self._request("restart", "reboot")
+
+    def _request(self, label: str, action: str) -> bool:
         if not self.enabled:
             return False
         commands = (
-            ("loginctl", "poweroff"),
-            ("sudo", "-n", "/usr/bin/systemctl", "poweroff"),
+            ("loginctl", action),
+            ("sudo", "-n", "/usr/bin/systemctl", action),
         )
         for command in commands:
             try:
@@ -28,13 +34,13 @@ class SystemPowerControl:
                     check=False,
                 )
             except OSError as error:
-                print(f"popbuster: power-off request failed ({error})", flush=True)
+                print(f"popbuster: {label} request failed ({error})", flush=True)
                 continue
             except subprocess.TimeoutExpired:
-                print("popbuster: power-off request timed out", flush=True)
+                print(f"popbuster: {label} request timed out", flush=True)
                 continue
             if result.returncode == 0:
                 return True
             detail = result.stderr.strip() or result.stdout.strip() or "unknown error"
-            print(f"popbuster: power-off request failed ({detail})", flush=True)
+            print(f"popbuster: {label} request failed ({detail})", flush=True)
         return False

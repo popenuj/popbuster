@@ -148,10 +148,11 @@ else
   fail "Git checkout is missing; run scripts/install-pi-github-updater."
 fi
 
-if sudo -n -l /usr/bin/systemctl poweroff 2>/dev/null | grep -q '/usr/bin/systemctl poweroff'; then
-  pass "Clean power-off permission is installed."
+if sudo -n -l /usr/bin/systemctl poweroff 2>/dev/null | grep -q '/usr/bin/systemctl poweroff' \
+  && sudo -n -l /usr/bin/systemctl reboot 2>/dev/null | grep -q '/usr/bin/systemctl reboot'; then
+  pass "Clean power and restart permissions are installed."
 else
-  fail "Clean power-off permission is missing; run scripts/install-pi-poweroff."
+  fail "Clean power/restart permission is missing; run scripts/install-pi-poweroff."
 fi
 
 if [[ -d "${PROJECT_ROOT}" ]]; then

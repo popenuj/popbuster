@@ -318,14 +318,12 @@ POPBUSTER_FULLSCREEN=0 POPBUSTER_SINGLE_DISPLAY=0 scripts/run-pi
 
 The default macOS/development mode still opens two mirrored windows. Pi mode uses
 one fullscreen window, hides the cursor, and uses tighter text padding for the
-smaller screen. If an HDMI display is connected, Popbuster prefers it over the
-internal DSI display and routes audio to the HDMI sink when PipeWire exposes
-one; without HDMI it uses the internal MAX98357A speaker. The audio choice
-follows the selected screen, rather than an HDMI sink that may linger briefly
-after a cable is removed. HDMI can be connected
-or removed while Popbuster is running: the app moves to the TV and changes its
-audio route when the TV appears, then returns to the appliance hardware when it
-is removed. Set
+smaller screen. If HDMI is connected before Popbuster starts, it prefers the
+TV display and routes audio to its HDMI sink; without HDMI it uses the internal
+MAX98357A speaker. Connecting HDMI during active internal-display playback
+pauses the clip and presents a restart prompt. Choose `Restart TV` to reboot
+into the HDMI configuration, or `Cancel` to resume on the internal display.
+Set
 `POPBUSTER_OUTPUT_SCREEN=DSI` or `POPBUSTER_OUTPUT_SCREEN=HDMI` to force a
 particular display while troubleshooting, and use
 `POPBUSTER_AUDIO_OUTPUT=internal`, `hdmi`, or `none` to override automatic
@@ -877,7 +875,7 @@ scripts/install-pi-buttons
 
 Settings includes `Power off`. Select it before unplugging the TV, then wait
 until the display/backlight is dark. Plugging the TV back in starts it again.
-On each Pi, grant the kiosk account its narrowly scoped clean-shutdown
+On each Pi, grant the kiosk account its narrowly scoped clean-power and restart
 permission once after deploying:
 
 ```sh

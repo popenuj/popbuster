@@ -129,6 +129,16 @@ def is_hdmi_screen(screen) -> bool:
     return screen is not None and "hdmi" in screen.name().casefold()
 
 
+def physical_hdmi_connected() -> bool:
+    for status_path in Path("/sys/class/drm").glob("card*-HDMI-*/status"):
+        try:
+            if status_path.read_text(encoding="utf-8").strip() == "connected":
+                return True
+        except OSError:
+            continue
+    return False
+
+
 def desktop_layout_scale(height: int) -> float:
     """Keep the desktop preview comfortable while making a 4K TV readable."""
     return max(0.9, min(2.4, height / 800))
@@ -1367,6 +1377,11 @@ class DesktopApp:
         self.qt.screenRemoved.connect(self._screen_topology_changed)
         self.media_devices = QMediaDevices()
         self.media_devices.audioOutputsChanged.connect(self._audio_outputs_changed)
+        self.hdmi_connected = physical_hdmi_connected()
+        self.hdmi_restart_prompt = False
+        self.hdmi_restart_selection = 0
+        self.hdmi_prompt_was_playing = False
+        self.hdmi_prompt_dismissed = False
         if self.fullscreen:
             self._hide_cursor()
 
@@ -1395,6 +1410,11 @@ class DesktopApp:
         self.background_timer.setInterval(1_000)
         self.background_timer.timeout.connect(self.controller.poll_background)
         self.background_timer.start()
+
+        self.hdmi_timer = QTimer()
+        self.hdmi_timer.setInterval(1_000)
+        self.hdmi_timer.timeout.connect(self._poll_hdmi_connection)
+        self.hdmi_timer.start()
 
         self.boot_index = 0
         self.boot_timer = QTimer()
@@ -1466,12 +1486,75 @@ class DesktopApp:
         self.internal.show_image(pixmap)
 
     def _screen_topology_changed(self, _screen) -> None:
+        if self._offer_hdmi_restart_if_needed():
+            return
         # A reconnected TV initially reports its native mode and PipeWire may
         # register its audio sink after the screen itself. Reapply the HDMI
         # mode, then retry output/audio routing while both settle.
         QTimer.singleShot(250, self._configure_external_display)
         QTimer.singleShot(1_000, self._refresh_output_routing)
         QTimer.singleShot(2_000, self._refresh_output_routing)
+
+    def _poll_hdmi_connection(self) -> None:
+        connected = physical_hdmi_connected()
+        if not connected:
+            self.hdmi_prompt_dismissed = False
+        if connected and not self.hdmi_connected:
+            self._offer_hdmi_restart_if_needed()
+        self.hdmi_connected = connected
+
+    def _offer_hdmi_restart_if_needed(self) -> bool:
+        if (
+            not physical_hdmi_connected()
+            or self.hdmi_restart_prompt
+            or self.hdmi_prompt_dismissed
+            or is_hdmi_screen(self.output_screen)
+            or self.controller.state not in {ApplianceState.PLAYING, ApplianceState.PAUSED}
+        ):
+            return False
+
+        self.hdmi_restart_prompt = True
+        self.hdmi_restart_selection = 0
+        self.hdmi_prompt_dismissed = True
+        self.hdmi_prompt_was_playing = self.controller.state == ApplianceState.PLAYING
+        if self.hdmi_prompt_was_playing:
+            self.controller.toggle_play_pause()
+        self._show_hdmi_restart_prompt()
+        return True
+
+    def _show_hdmi_restart_prompt(self) -> None:
+        restart_marker = "▶" if self.hdmi_restart_selection == 0 else " "
+        cancel_marker = "▶" if self.hdmi_restart_selection == 1 else " "
+        message = "\n".join(
+            (
+                "HDMI CONNECTED",
+                "",
+                "RESTART TV TO PLAY THROUGH HDMI?",
+                "",
+                f"{restart_marker} RESTART TV",
+                f"{cancel_marker} CANCEL",
+                "",
+                "▲▼ SELECT     ▶ CONFIRM",
+            )
+        )
+        self.output.show_message(message, blue=True)
+        self.internal.show_status(message, blue=True)
+
+    def _dismiss_hdmi_restart_prompt(self) -> None:
+        self.hdmi_restart_prompt = False
+        if self.hdmi_prompt_was_playing:
+            self.controller.toggle_play_pause()
+        else:
+            self.controller._show_paused()
+
+    def _restart_for_hdmi(self) -> None:
+        power = self.controller.power
+        if power is None or not power.restart():
+            self.hdmi_restart_prompt = False
+            self.output.show_message("UNABLE TO RESTART\n\nPLEASE TRY AGAIN.")
+            return
+        self.controller.shutdown()
+        self.output.show_message("RESTARTING TV...\n\nWAIT FOR THE SCREEN TO GO DARK.", blue=True)
 
     def _audio_outputs_changed(self) -> None:
         # HDMI audio can appear or disappear without Wayland replacing the
@@ -1509,6 +1592,8 @@ class DesktopApp:
         self.output.showFullScreen()
 
     def _refresh_output_routing(self) -> None:
+        if self.hdmi_restart_prompt or self._offer_hdmi_restart_if_needed():
+            return
         output_screen = select_output_screen(self.qt)
         if output_screen is not self.output_screen:
             self.output_screen = output_screen
@@ -1624,6 +1709,9 @@ class DesktopApp:
         self._dispatch_input(InputAction.PRIMARY_HOLD)
 
     def _handle_seek_press(self, direction: int, tap_action: InputAction) -> None:
+        if self.hdmi_restart_prompt:
+            self._dispatch_input(tap_action)
+            return
         if self.controller.state not in {ApplianceState.PLAYING, ApplianceState.PAUSED}:
             self._dispatch_input(tap_action)
             return
@@ -1758,9 +1846,24 @@ class DesktopApp:
             self.bumper_timer.start()
 
     def _dispatch_input(self, action: InputAction) -> None:
+        if self.hdmi_restart_prompt:
+            self._handle_hdmi_restart_input(action)
+            return
         self.controller.handle_input(action)
         if self.controller.state == ApplianceState.BUMPER:
             self.bumper_timer.start()
+
+    def _handle_hdmi_restart_input(self, action: InputAction) -> None:
+        if action in {InputAction.UP, InputAction.DOWN}:
+            self.hdmi_restart_selection = 1 - self.hdmi_restart_selection
+            self._show_hdmi_restart_prompt()
+        elif action in {InputAction.LEFT, InputAction.MENU, InputAction.PRIMARY_HOLD}:
+            self._dismiss_hdmi_restart_prompt()
+        elif action in {InputAction.RIGHT, InputAction.PRIMARY}:
+            if self.hdmi_restart_selection == 0:
+                self._restart_for_hdmi()
+            else:
+                self._dismiss_hdmi_restart_prompt()
 
     def _media_status_changed(self, status: QMediaPlayer.MediaStatus) -> None:
         if self.playing_app_start_video and status in {

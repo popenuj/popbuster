@@ -129,6 +129,11 @@ def is_hdmi_screen(screen) -> bool:
     return screen is not None and "hdmi" in screen.name().casefold()
 
 
+def desktop_layout_scale(height: int) -> float:
+    """Keep the desktop preview comfortable while making a 4K TV readable."""
+    return max(0.9, min(2.4, height / 800))
+
+
 class KeyWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
@@ -429,12 +434,16 @@ class HomeMenuWidget(QWidget):
     def _font_size(self, appliance_size: int, desktop_size: int) -> int:
         if self.appliance_layout:
             return max(7, int(appliance_size * max(0.85, min(1.2, self.height() / DSI_SIZE[1]))))
-        return max(8, int(desktop_size * max(0.9, min(1.35, self.height() / 540))))
+        return max(8, int(desktop_size * desktop_layout_scale(self.height())))
 
     def _scaled(self, appliance_value: int, desktop_value: int) -> int:
         value = appliance_value if self.appliance_layout else desktop_value
-        base_height = DSI_SIZE[1] if self.appliance_layout else 540
-        return max(1, int(value * max(0.85, min(1.35, self.height() / base_height))))
+        scale = (
+            max(0.85, min(1.2, self.height() / DSI_SIZE[1]))
+            if self.appliance_layout
+            else desktop_layout_scale(self.height())
+        )
+        return max(1, int(value * scale))
 
 
 class PauseMenuWidget(QWidget):
@@ -825,12 +834,16 @@ class PauseMenuWidget(QWidget):
     def _font_size(self, appliance_size: int, desktop_size: int) -> int:
         if self.appliance_layout:
             return max(7, int(appliance_size * max(0.85, min(1.2, self.height() / DSI_SIZE[1]))))
-        return max(8, int(desktop_size * max(0.9, min(1.35, self.height() / 540))))
+        return max(8, int(desktop_size * desktop_layout_scale(self.height())))
 
     def _scaled(self, appliance_value: int, desktop_value: int) -> int:
         value = appliance_value if self.appliance_layout else desktop_value
-        base_height = DSI_SIZE[1] if self.appliance_layout else 540
-        return max(1, int(value * max(0.85, min(1.35, self.height() / base_height))))
+        scale = (
+            max(0.85, min(1.2, self.height() / DSI_SIZE[1]))
+            if self.appliance_layout
+            else desktop_layout_scale(self.height())
+        )
+        return max(1, int(value * scale))
 
 
 class OutputWindow(KeyWindow):
@@ -839,7 +852,7 @@ class OutputWindow(KeyWindow):
         self.setWindowTitle("Popbuster Output / TV")
         self.appliance_layout = appliance_layout
         self.resize(*DSI_SIZE if self.appliance_layout else (960, 540))
-        self.message_padding = 18 if self.appliance_layout else 28
+        self.message_padding = 0
 
         self.stack = QStackedWidget()
         self.message = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
@@ -870,12 +883,13 @@ class OutputWindow(KeyWindow):
         self.volume_overlay.setWordWrap(True)
         self.playback_overlay_expanded = False
         self.volume_overlay.hide()
+        self._apply_layout_metrics()
 
     def show_message(self, text: str, blue: bool = False) -> None:
         self.hide_pause_menu()
+        self._apply_layout_metrics()
         color = BLUE_HEX if blue else WHITE_HEX
         self.message.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.message.setFont(appliance_font(20 if self.appliance_layout else 24))
         self.message.setStyleSheet(
             f"background: #000; color: {color}; padding: {self.message_padding}px;"
         )
@@ -935,9 +949,25 @@ class OutputWindow(KeyWindow):
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
+        self._apply_layout_metrics()
         self._refresh_image()
         self.pause_menu.setGeometry(self.stack.rect())
         self._position_volume_overlay()
+
+    def _apply_layout_metrics(self) -> None:
+        if self.appliance_layout:
+            scale = max(0.85, min(1.2, self.height() / DSI_SIZE[1]))
+            message_size = 20
+            padding = 18
+            overlay_size = 13
+        else:
+            scale = desktop_layout_scale(self.height())
+            message_size = 24
+            padding = 28
+            overlay_size = 13
+        self.message_padding = max(1, int(padding * scale))
+        self.message.setFont(appliance_font(max(8, int(message_size * scale))))
+        self.volume_overlay.setFont(appliance_font(max(8, int(overlay_size * scale))))
 
     def _refresh_image(self) -> None:
         if self.current_image is None:
@@ -951,15 +981,20 @@ class OutputWindow(KeyWindow):
         )
 
     def _position_volume_overlay(self) -> None:
+        scale = (
+            max(0.85, min(1.2, self.height() / DSI_SIZE[1]))
+            if self.appliance_layout
+            else desktop_layout_scale(self.height())
+        )
         if self.playback_overlay_expanded:
-            width = min(360, max(240, self.stack.width() * 3 // 5))
-            height = 112
+            width = min(int(360 * scale), max(int(240 * scale), self.stack.width() * 3 // 5))
+            height = int(112 * scale)
         else:
-            width = min(240, max(120, self.stack.width() // 3))
-            height = 38
+            width = min(int(240 * scale), max(int(120 * scale), self.stack.width() // 3))
+            height = int(38 * scale)
         self.volume_overlay.setGeometry(
             (self.stack.width() - width) // 2,
-            max(12, self.stack.height() - height - 22),
+            max(int(12 * scale), self.stack.height() - height - int(22 * scale)),
             width,
             height,
         )

@@ -48,6 +48,7 @@ from popbuster.wifi_launcher import WifiSetupLauncher
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 LIBRARY_DIR = PROJECT_ROOT / "assets" / "library"
 FONT_PATH = PROJECT_ROOT / "assets" / "fonts" / "Modeseven-L3n5.ttf"
+SPINE_FONT_PATH = PROJECT_ROOT / "assets" / "fonts" / "SansPopenuck-Regular.otf"
 APP_START_VIDEO_PATH = PROJECT_ROOT / "assets" / "videos" / "app_start.mp4"
 DEFAULT_TAPE_SPINE_PATH = PROJECT_ROOT / "assets" / "images" / "default.png"
 DEFAULT_TAPE_SPINE_SIZE = (960, 128)
@@ -60,6 +61,7 @@ STATE_DIR = Path(os.environ.get("POPBUSTER_STATE_DIR", Path.home() / ".popbuster
 RESUME_PATH = STATE_DIR / "resume_positions.json"
 CONFIG_PATH = STATE_DIR / "config.json"
 APP_FONT_FAMILY = "Menlo"
+SPINE_FONT_FAMILY = APP_FONT_FAMILY
 DSI_SIZE = (800, 480)
 MENU_VISIBLE_ROWS = 8
 TRUE_ENV_VALUES = {"1", "true", "yes", "on"}
@@ -83,18 +85,27 @@ def format_position(position_ms: int) -> str:
 
 
 def register_application_fonts() -> None:
-    global APP_FONT_FAMILY
+    global APP_FONT_FAMILY, SPINE_FONT_FAMILY
 
-    if not FONT_PATH.exists():
-        return
+    app_font_family = _register_font(FONT_PATH)
+    if app_font_family:
+        APP_FONT_FAMILY = app_font_family
 
-    font_id = QFontDatabase.addApplicationFont(str(FONT_PATH))
+    spine_font_family = _register_font(SPINE_FONT_PATH)
+    if spine_font_family:
+        SPINE_FONT_FAMILY = spine_font_family
+
+
+def _register_font(path: Path) -> str | None:
+    if not path.exists():
+        return None
+
+    font_id = QFontDatabase.addApplicationFont(str(path))
     if font_id < 0:
-        return
+        return None
 
     families = QFontDatabase.applicationFontFamilies(font_id)
-    if families:
-        APP_FONT_FAMILY = families[0]
+    return families[0] if families else None
 
 
 def appliance_font(size: int, bold: bool = False) -> QFont:
@@ -102,6 +113,12 @@ def appliance_font(size: int, bold: bool = False) -> QFont:
     font.setStyleHint(QFont.StyleHint.Monospace)
     font.setPointSize(size)
     font.setBold(bold)
+    return font
+
+
+def spine_font(pixel_size: int) -> QFont:
+    font = QFont(SPINE_FONT_FAMILY)
+    font.setPixelSize(pixel_size)
     return font
 
 
@@ -450,19 +467,44 @@ class HomeMenuWidget(QWidget):
         )
 
     def _paint_default_spine_label(self, painter: QPainter, rect: QRect, label: str) -> None:
-        font = appliance_font(self._font_size(8, 10))
+        font, lines = self._spine_label_font_and_lines(rect, label)
         painter.setFont(font)
         metrics = QFontMetrics(font)
-        lines = self._spine_label_lines(label, rect.width(), metrics)
-        total_height = len(lines) * metrics.height()
-        baseline = rect.top() + max(0, (rect.height() - total_height) // 2) + metrics.ascent()
+        line_heights = self._spine_line_heights(lines, metrics)
+        line_gap = self._spine_line_gap(font)
+        total_height = sum(line_heights) + line_gap * max(0, len(lines) - 1)
+        top = rect.top() + max(0, (rect.height() - total_height) // 2)
         painter.setPen(DEFAULT_TAPE_SPINE_TEXT_COLOR)
-        for line in lines:
-            painter.drawText(rect.left(), baseline, line)
-            baseline += metrics.height()
+        for line, line_height in zip(lines, line_heights, strict=True):
+            bounds = metrics.tightBoundingRect(line)
+            painter.drawText(rect.left(), top - bounds.top(), line)
+            top += line_height + line_gap
+
+    def _spine_label_font_and_lines(self, rect: QRect, label: str) -> tuple[QFont, list[str]]:
+        for pixel_size in range(max(7, rect.height() * 2), 6, -1):
+            font = spine_font(pixel_size)
+            metrics = QFontMetrics(font)
+            lines = self._wrapped_spine_label_lines(label, rect.width(), metrics)
+            line_heights = self._spine_line_heights(lines, metrics)
+            total_height = sum(line_heights) + self._spine_line_gap(font) * max(0, len(lines) - 1)
+            if len(lines) <= 2 and total_height <= rect.height():
+                return font, lines
+
+        font = spine_font(7)
+        return font, self._spine_label_lines(label, rect.width(), QFontMetrics(font))
 
     @staticmethod
     def _spine_label_lines(label: str, width: int, metrics: QFontMetrics) -> list[str]:
+        lines = HomeMenuWidget._wrapped_spine_label_lines(label, width, metrics)
+        if not lines:
+            return [""]
+        if len(lines) <= 2:
+            return lines
+        remaining = " ".join(lines[1:])
+        return [lines[0], metrics.elidedText(remaining, Qt.TextElideMode.ElideRight, width)]
+
+    @staticmethod
+    def _wrapped_spine_label_lines(label: str, width: int, metrics: QFontMetrics) -> list[str]:
         lines: list[str] = []
         for source_line in label.splitlines() or [label]:
             words = source_line.split()
@@ -477,13 +519,15 @@ class HomeMenuWidget(QWidget):
                     lines.append(line)
                     line = word
             lines.append(line)
+        return lines
 
-        if not lines:
-            return [""]
-        if len(lines) <= 2:
-            return lines
-        remaining = " ".join(lines[1:])
-        return [lines[0], metrics.elidedText(remaining, Qt.TextElideMode.ElideRight, width)]
+    @staticmethod
+    def _spine_line_heights(lines: list[str], metrics: QFontMetrics) -> list[int]:
+        return [max(1, metrics.tightBoundingRect(line).height()) for line in lines]
+
+    @staticmethod
+    def _spine_line_gap(font: QFont) -> int:
+        return max(1, round(font.pixelSize() * 0.1))
 
     def _pixmap_for(self, image_path: str) -> QPixmap:
         pixmap = self.image_cache.get(image_path)

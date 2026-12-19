@@ -723,7 +723,7 @@ python -m popbuster --skip-startup --open-menu
 
 The same behavior can be enabled with `POPBUSTER_SKIP_STARTUP=1` and `POPBUSTER_OPEN_MENU=1`, which is useful for temporary Pi run scripts without changing persisted appliance settings.
 
-Source-tape labels can use image art from `assets/images/<tape_id>.jpg`. When no photographed spine exists, Popbuster uses `assets/images/default.png` and renders the tape's `tape_name` into its blank label area (two lines maximum).
+Source-tape labels can use image art from `assets/images/<tape_id>.jpg`. When no photographed spine exists, Popbuster uses `assets/images/default.png` and renders the tape's `tape_name` into its blank label area (two lines maximum). The app uses `SansPopenuck-Regular.otf` for this generated handwriting and sizes each label to fill that area without overflow.
 
 Pi playback is most reliable with 800x480 H.264 MP4 files. The app decodes videos with QtMultimedia, then renders decoded frames into normal Qt image widgets instead of using `QVideoWidget`; this has been more reliable on the Pi DSI/Wayland path. Normalize generated or captured clips before adding them:
 

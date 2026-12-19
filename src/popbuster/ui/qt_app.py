@@ -1497,6 +1497,8 @@ class DesktopApp:
     def _poll_hdmi_connection(self) -> None:
         connected = physical_hdmi_connected()
         if not connected:
+            if self.hdmi_restart_prompt:
+                self._dismiss_hdmi_restart_prompt()
             self.hdmi_prompt_dismissed = False
         if connected and not self.hdmi_connected:
             self._offer_hdmi_restart_if_needed()

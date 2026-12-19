@@ -1406,11 +1406,7 @@ class DesktopApp:
     def run(self) -> int:
         if not self.skip_startup:
             self._show_startup_static()
-        if self.fullscreen:
-            self._hide_cursor()
-            self.output.showFullScreen()
-        else:
-            self.output.show()
+        self._show_output_window()
 
         if not self.single_display:
             self.internal.show()
@@ -1436,15 +1432,28 @@ class DesktopApp:
         # Let Wayland and PipeWire finish registering the output and its sink.
         QTimer.singleShot(750, self._refresh_output_routing)
 
+    def _show_output_window(self) -> None:
+        """Map the native window before asking Wayland to fullscreen it on a screen."""
+        if self.output_screen is not None:
+            self.output.setScreen(self.output_screen)
+        if not self.fullscreen:
+            self.output.show()
+            return
+
+        self._hide_cursor()
+        self.output.show()
+        window = self.output.windowHandle()
+        if window is not None and self.output_screen is not None:
+            window.setScreen(self.output_screen)
+        self.output.showFullScreen()
+
     def _refresh_output_routing(self) -> None:
         output_screen = select_output_screen(self.qt)
         if output_screen is not self.output_screen:
             self.output_screen = output_screen
             if output_screen is not None:
                 print(f"popbuster: moving output to {output_screen.name()}", flush=True)
-                self.output.setScreen(output_screen)
-                if self.fullscreen:
-                    self.output.showFullScreen()
+                self._show_output_window()
 
         audio_selector = PROJECT_ROOT / "scripts" / "select-popbuster-audio"
         if audio_selector.is_file() and os.access(audio_selector, os.X_OK):

@@ -18,6 +18,10 @@ source .venv/bin/activate
 export WAYLAND_DISPLAY
 export XDG_RUNTIME_DIR
 
+# The source clips are 800x480. Rendering them at a TV's 4K native mode makes
+# the Pi spend more time scaling pixels than responding to playback controls.
+"${PROJECT_ROOT}/scripts/select-popbuster-display" || true
+
 args=()
 if [[ "${POPBUSTER_SINGLE_DISPLAY}" == "1" ]]; then
   args+=(--single-display)

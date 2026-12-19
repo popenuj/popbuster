@@ -124,7 +124,7 @@ sudo reboot
 5. Install system packages.
 
 ```bash
-sudo apt install git python3-venv labwc x11-apps
+sudo apt install git python3-venv labwc x11-apps wlr-randr
 ```
 
 6. Configure the DSI display in `/boot/firmware/config.txt`.
@@ -329,7 +329,10 @@ is removed. Set
 `POPBUSTER_OUTPUT_SCREEN=DSI` or `POPBUSTER_OUTPUT_SCREEN=HDMI` to force a
 particular display while troubleshooting, and use
 `POPBUSTER_AUDIO_OUTPUT=internal`, `hdmi`, or `none` to override automatic
-audio selection.
+audio selection. When `wlr-randr` is installed, the kiosk selects 1920x1080
+for HDMI by default: the TV still fills its panel, while Pi playback remains
+responsive. Set `POPBUSTER_HDMI_MODE=native` before `scripts/run-pi` to retain
+the display's native mode for troubleshooting.
 
 ### Wi-Fi Setup Service
 

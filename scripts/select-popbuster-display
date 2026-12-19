@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Keep HDMI playback responsive on a Pi by preferring a practical TV mode.
+set -euo pipefail
+
+mode="${POPBUSTER_HDMI_MODE:-1920x1080}"
+
+if [[ "${mode}" == "native" ]] || ! command -v wlr-randr >/dev/null 2>&1; then
+  exit 0
+fi
+
+while IFS= read -r output; do
+  if wlr-randr --output "${output}" --mode "${mode}" >/dev/null 2>&1; then
+    echo "popbuster: selected HDMI mode ${mode} on ${output}"
+    exit 0
+  fi
+done < <(wlr-randr 2>/dev/null | awk '/^HDMI-[^[:space:]]+/ {print $1}')
+
+exit 0

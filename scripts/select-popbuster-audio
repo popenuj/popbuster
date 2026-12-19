@@ -46,6 +46,9 @@ esac
 
 if [[ -n "${sink_id}" ]]; then
   wpctl set-default "${sink_id}"
+  # Popbuster manages its own playback volume in five-percent steps. Keep the
+  # selected system sink at a predictable full level when switching outputs.
+  wpctl set-volume "${sink_id}" 1.0
   echo "popbuster: selected audio sink ${sink_id} (${mode})"
 elif [[ "${mode}" != "auto" ]]; then
   echo "popbuster: requested ${mode} audio sink is unavailable" >&2

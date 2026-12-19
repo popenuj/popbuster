@@ -1464,8 +1464,27 @@ class DesktopApp:
         self.internal.show_image(pixmap)
 
     def _screen_topology_changed(self, _screen) -> None:
-        # Let Wayland and PipeWire finish registering the output and its sink.
-        QTimer.singleShot(750, self._refresh_output_routing)
+        # A reconnected TV initially reports its native mode and PipeWire may
+        # register its audio sink after the screen itself. Reapply the HDMI
+        # mode, then retry output/audio routing while both settle.
+        QTimer.singleShot(250, self._configure_external_display)
+        QTimer.singleShot(1_000, self._refresh_output_routing)
+        QTimer.singleShot(2_000, self._refresh_output_routing)
+
+    def _configure_external_display(self) -> None:
+        display_selector = PROJECT_ROOT / "scripts" / "select-popbuster-display"
+        if not display_selector.is_file() or not os.access(display_selector, os.X_OK):
+            return
+        try:
+            subprocess.run(
+                [str(display_selector)],
+                check=False,
+                timeout=2,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        except OSError:
+            pass
 
     def _show_output_window(self) -> None:
         """Map the native window before asking Wayland to fullscreen it on a screen."""
@@ -1508,6 +1527,8 @@ class DesktopApp:
             except OSError:
                 pass
         QTimer.singleShot(250, self.adapter.use_default_audio_output)
+        QTimer.singleShot(1_000, self.adapter.use_default_audio_output)
+        QTimer.singleShot(2_000, self.adapter.use_default_audio_output)
 
     def _hide_cursor(self) -> None:
         for window in (self.output, self.internal):

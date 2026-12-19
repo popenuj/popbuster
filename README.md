@@ -977,7 +977,7 @@ Raspberry Pi OS exposes it as the `MAX98357A` ALSA card. Confirm the card with `
 wpctl set-volume @DEFAULT_AUDIO_SINK@ 1.0
 ```
 
-Popbuster begins at full application volume and remembers remote volume changes in 5% steps. The final appliance's practical loudness should still be bounded through the system sink. A 4 Ohm, 3W passive full-range speaker is the recommended match for the 5V MAX98357A configuration.
+Popbuster begins at full application volume, remembers remote volume changes in 5% steps, and sets its selected PipeWire sink to a full system level when starting or changing outputs. A 4 Ohm, 3W passive full-range speaker is the recommended match for the 5V MAX98357A configuration.
 
 ## Implementation Plan
 

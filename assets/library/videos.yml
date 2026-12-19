@@ -1040,7 +1040,7 @@ videos:
     file: videos/home_videos/popenucks_december_1991_summer_1993/john_thanksgiving_song.mp4
     recapture: false
 
-  - id: lake_oswegsnow_92
+  - id: lake_oswego_snow_92
     tape_id: popenucks_december_1991_summer_1993
     title: "Lake Oswego Snow \u201892"
     media_type: home_video
@@ -1059,7 +1059,7 @@ videos:
       - vhs
       - digitized
     duration: 00:03:45
-    file: videos/home_videos/popenucks_december_1991_summer_1993/lake_oswegsnow_92.mp4
+    file: videos/home_videos/popenucks_december_1991_summer_1993/lake_oswego_snow_92.mp4
     recapture: false
 
   - id: christmas_eve_1992
@@ -1542,7 +1542,7 @@ videos:
 
   - id: presentation
     tape_id: gillian_popenuck
-    title: "Gillian\u2019s Cookie Making Presentation"
+    title: "Gillian\u2019s Cookie Recipe Presentation"
     media_type: home_video
     collection: "Family Movies"
     people:
@@ -2029,7 +2029,7 @@ videos:
 
   - id: gillian_and_gina_throw_lemons_at_each_other
     tape_id: rinaldi_february_1988_december_1988
-    title: "Gillian And Gina Throw Lemons at Each Other"
+    title: "Gillian and Gina Throw Lemons at Each Other"
     media_type: home_video
     collection: "Family Movies"
     date: 1988-05-22
@@ -2577,7 +2577,7 @@ videos:
 
   - id: a_spring_day_in_napa_1990
     tape_id: rinaldi_popenuck_april_1990
-    title: "A Spring Day in Napa,1990"
+    title: "A Spring Day in Napa, 1990"
     media_type: home_video
     collection: "Family Movies"
     year: 1990

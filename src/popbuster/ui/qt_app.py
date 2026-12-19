@@ -1379,7 +1379,6 @@ class DesktopApp:
         self.media_devices.audioOutputsChanged.connect(self._audio_outputs_changed)
         self.hdmi_connected = physical_hdmi_connected()
         self.hdmi_restart_prompt = False
-        self.hdmi_restart_selection = 0
         self.hdmi_prompt_was_playing = False
         self.hdmi_prompt_dismissed = False
         if self.fullscreen:
@@ -1523,7 +1522,6 @@ class DesktopApp:
             return False
 
         self.hdmi_restart_prompt = True
-        self.hdmi_restart_selection = 0
         self.hdmi_prompt_dismissed = True
         self.hdmi_prompt_was_playing = self.controller.state == ApplianceState.PLAYING
         if self.hdmi_prompt_was_playing:
@@ -1536,18 +1534,14 @@ class DesktopApp:
         # Keep this confirmation on the current appliance display until the
         # user explicitly chooses to restart into the external TV mode.
         self._show_output_window()
-        restart_marker = "▶" if self.hdmi_restart_selection == 0 else " "
-        cancel_marker = "▶" if self.hdmi_restart_selection == 1 else " "
         message = "\n".join(
             (
                 "HDMI CONNECTED",
                 "",
                 "RESTART TV TO PLAY THROUGH HDMI?",
                 "",
-                f"{restart_marker} RESTART TV",
-                f"{cancel_marker} CANCEL",
-                "",
-                "▲▼ SELECT     ▶ CONFIRM",
+                "▲  RESTART TV",
+                "▼  CANCEL",
             )
         )
         self.output.show_message(message, blue=True)
@@ -1867,16 +1861,10 @@ class DesktopApp:
             self.bumper_timer.start()
 
     def _handle_hdmi_restart_input(self, action: InputAction) -> None:
-        if action in {InputAction.UP, InputAction.DOWN}:
-            self.hdmi_restart_selection = 1 - self.hdmi_restart_selection
-            self._show_hdmi_restart_prompt()
-        elif action in {InputAction.LEFT, InputAction.MENU, InputAction.PRIMARY_HOLD}:
+        if action == InputAction.UP:
+            self._restart_for_hdmi()
+        elif action in {InputAction.DOWN, InputAction.LEFT, InputAction.MENU, InputAction.PRIMARY_HOLD}:
             self._dismiss_hdmi_restart_prompt()
-        elif action in {InputAction.RIGHT, InputAction.PRIMARY}:
-            if self.hdmi_restart_selection == 0:
-                self._restart_for_hdmi()
-            else:
-                self._dismiss_hdmi_restart_prompt()
 
     def _media_status_changed(self, status: QMediaPlayer.MediaStatus) -> None:
         if self.playing_app_start_video and status in {

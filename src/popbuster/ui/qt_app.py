@@ -105,6 +105,25 @@ def fullscreen_cursor() -> QCursor:
     return QCursor(Qt.CursorShape.BlankCursor)
 
 
+def select_output_screen(application: QApplication):
+    """Prefer a connected HDMI display; otherwise retain Qt's primary screen."""
+    screens = application.screens()
+    requested_name = os.environ.get("POPBUSTER_OUTPUT_SCREEN", "").strip()
+    if requested_name:
+        requested = requested_name.casefold()
+        for screen in screens:
+            if requested in screen.name().casefold():
+                print(f"popbuster: using requested display {screen.name()}", flush=True)
+                return screen
+        print(f"popbuster: requested display not found: {requested_name}", flush=True)
+
+    for screen in screens:
+        if "hdmi" in screen.name().casefold():
+            print(f"popbuster: preferring HDMI display {screen.name()}", flush=True)
+            return screen
+    return application.primaryScreen()
+
+
 class KeyWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
@@ -1290,10 +1309,13 @@ class DesktopApp:
         self.skip_startup = skip_startup
         self.open_menu_on_start = open_menu
         self.blank_cursor = fullscreen_cursor()
+        self.output_screen = select_output_screen(self.qt)
         if self.fullscreen:
             self.qt.setOverrideCursor(self.blank_cursor)
 
         self.output = OutputWindow(appliance_layout=self.single_display)
+        if self.output_screen is not None:
+            self.output.setScreen(self.output_screen)
         self.internal = InternalWindow()
         if self.fullscreen:
             self._hide_cursor()

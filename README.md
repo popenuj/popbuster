@@ -316,7 +316,15 @@ POPBUSTER_FULLSCREEN=0 scripts/run-pi
 POPBUSTER_FULLSCREEN=0 POPBUSTER_SINGLE_DISPLAY=0 scripts/run-pi
 ```
 
-The default macOS/development mode still opens two mirrored windows. Pi mode uses one fullscreen window on the active 800x480 DSI display, hides the cursor, and uses tighter text padding for the smaller screen.
+The default macOS/development mode still opens two mirrored windows. Pi mode uses
+one fullscreen window, hides the cursor, and uses tighter text padding for the
+smaller screen. If an HDMI display is connected, Popbuster prefers it over the
+internal DSI display and routes audio to the HDMI sink when PipeWire exposes
+one; without HDMI it uses the internal MAX98357A speaker. Set
+`POPBUSTER_OUTPUT_SCREEN=DSI` or `POPBUSTER_OUTPUT_SCREEN=HDMI` to force a
+particular display while troubleshooting, and use
+`POPBUSTER_AUDIO_OUTPUT=internal`, `hdmi`, or `none` to override automatic
+audio selection.
 
 ### Wi-Fi Setup Service
 

@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Prefer an HDMI TV's audio sink when available; otherwise use the internal amp.
+set -euo pipefail
+
+mode="${POPBUSTER_AUDIO_OUTPUT:-auto}"
+
+if [[ "${mode}" == "none" ]] || ! command -v wpctl >/dev/null 2>&1; then
+  exit 0
+fi
+
+sink_ids() {
+  wpctl status 2>/dev/null \
+    | sed -n '/Sinks:/,/Sources:/p' \
+    | sed -n 's/.* \([0-9][0-9]*\)\..*/\1/p'
+}
+
+find_sink() {
+  local pattern="$1"
+  local sink_id details
+  while IFS= read -r sink_id; do
+    details="$(wpctl inspect "${sink_id}" 2>/dev/null || true)"
+    if grep -qi -- "${pattern}" <<<"${details}"; then
+      printf '%s\n' "${sink_id}"
+      return 0
+    fi
+  done < <(sink_ids)
+  return 1
+}
+
+sink_id=""
+case "${mode}" in
+  auto)
+    sink_id="$(find_sink 'hdmi' || find_sink 'MAX98357A' || true)"
+    ;;
+  hdmi)
+    sink_id="$(find_sink 'hdmi' || true)"
+    ;;
+  internal)
+    sink_id="$(find_sink 'MAX98357A' || true)"
+    ;;
+  *)
+    echo "popbuster: unknown POPBUSTER_AUDIO_OUTPUT=${mode}" >&2
+    exit 2
+    ;;
+esac
+
+if [[ -n "${sink_id}" ]]; then
+  wpctl set-default "${sink_id}"
+  echo "popbuster: selected audio sink ${sink_id} (${mode})"
+elif [[ "${mode}" != "auto" ]]; then
+  echo "popbuster: requested ${mode} audio sink is unavailable" >&2
+fi

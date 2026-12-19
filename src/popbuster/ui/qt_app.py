@@ -12,6 +12,7 @@ from PySide6.QtGui import (
     QCursor,
     QFont,
     QFontDatabase,
+    QFontMetrics,
     QKeyEvent,
     QKeySequence,
     QPainter,
@@ -48,6 +49,10 @@ PROJECT_ROOT = Path(__file__).resolve().parents[3]
 LIBRARY_DIR = PROJECT_ROOT / "assets" / "library"
 FONT_PATH = PROJECT_ROOT / "assets" / "fonts" / "Modeseven-L3n5.ttf"
 APP_START_VIDEO_PATH = PROJECT_ROOT / "assets" / "videos" / "app_start.mp4"
+DEFAULT_TAPE_SPINE_PATH = PROJECT_ROOT / "assets" / "images" / "default.png"
+DEFAULT_TAPE_SPINE_SIZE = (960, 128)
+DEFAULT_TAPE_SPINE_TEXT_AREA = QRect(336, 26, 476, 68)
+DEFAULT_TAPE_SPINE_TEXT_COLOR = QColor("#24211C")
 STARTUP_STATIC_IMAGE_PATH = (
     PROJECT_ROOT / "support" / "plymouth" / "popbuster" / "images" / "static" / "frame_001.png"
 )
@@ -334,10 +339,15 @@ class HomeMenuWidget(QWidget):
                 if 0 <= source_index < len(view.right_image_paths)
                 else None
             )
+            spine_label = (
+                view.right_spine_labels[source_index]
+                if 0 <= source_index < len(view.right_spine_labels)
+                else None
+            )
             if image_path:
                 self._paint_tape_image_row(painter, row_rect, row, image_path)
             else:
-                self._paint_tape_text_row(painter, row_rect, row, small_font)
+                self._paint_tape_text_row(painter, row_rect, row, small_font, spine_label)
 
     def _paint_tape_image_row(
         self,
@@ -354,7 +364,13 @@ class HomeMenuWidget(QWidget):
 
         pixmap = self._pixmap_for(image_path)
         if pixmap.isNull():
-            self._paint_tape_text_row(painter, rect, row, appliance_font(self._font_size(7, 9)))
+            self._paint_tape_text_row(
+                painter,
+                rect,
+                row,
+                appliance_font(self._font_size(7, 9)),
+                None,
+            )
             return
 
         scaled = pixmap.scaled(
@@ -372,31 +388,102 @@ class HomeMenuWidget(QWidget):
         rect: QRect,
         row: str,
         small_font: QFont,
+        spine_label: str | None,
     ) -> None:
         selected = row.startswith(">")
         label = row[1:].strip() if selected else row.strip()
         accent_width = self._scaled(7, 9)
+        image_rect = rect.adjusted(accent_width + self._scaled(7, 9), 0, 0, 0)
         painter.fillRect(QRect(rect.left(), rect.top(), accent_width, rect.height()), BLUE if selected else BLACK)
-        card = rect.adjusted(accent_width + self._scaled(7, 9), 0, 0, 0)
-        painter.fillRect(card, BLACK)
-        painter.setPen(BLUE if selected else DIM)
-        painter.drawRect(card.adjusted(0, 0, -1, -1))
+        painter.fillRect(image_rect, BLACK)
 
+        if spine_label is None:
+            self._paint_missing_spine_card(painter, image_rect, label, selected, small_font)
+            return
+
+        pixmap = self._pixmap_for(DEFAULT_TAPE_SPINE_PATH.as_uri())
+        if pixmap.isNull():
+            self._paint_missing_spine_card(painter, image_rect, label, selected, small_font)
+            return
+
+        scaled = pixmap.scaled(
+            image_rect.size(),
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+        x = image_rect.left()
+        y = image_rect.top() + (image_rect.height() - scaled.height()) // 2
+        painter.drawPixmap(x, y, scaled)
+
+        source_width, source_height = DEFAULT_TAPE_SPINE_SIZE
+        text_area = QRect(
+            x + round(DEFAULT_TAPE_SPINE_TEXT_AREA.x() * scaled.width() / source_width),
+            y + round(DEFAULT_TAPE_SPINE_TEXT_AREA.y() * scaled.height() / source_height),
+            max(1, round(DEFAULT_TAPE_SPINE_TEXT_AREA.width() * scaled.width() / source_width)),
+            max(1, round(DEFAULT_TAPE_SPINE_TEXT_AREA.height() * scaled.height() / source_height)),
+        )
+        self._paint_default_spine_label(painter, text_area, spine_label)
+
+    def _paint_missing_spine_card(
+        self,
+        painter: QPainter,
+        rect: QRect,
+        label: str,
+        selected: bool,
+        small_font: QFont,
+    ) -> None:
+        painter.setPen(BLUE if selected else DIM)
+        painter.drawRect(rect.adjusted(0, 0, -1, -1))
         painter.setFont(appliance_font(self._font_size(12, 15)))
         painter.setPen(BLUE if selected else WHITE)
         painter.drawText(
-            card.adjusted(self._scaled(12, 16), 0, -self._scaled(10, 14), -self._scaled(16, 20)),
+            rect.adjusted(self._scaled(12, 16), 0, -self._scaled(10, 14), -self._scaled(16, 20)),
             Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
             label,
         )
-
         painter.setFont(small_font)
         painter.setPen(MUTED)
         painter.drawText(
-            card.adjusted(self._scaled(12, 16), card.height() - self._scaled(18, 24), 0, 0),
+            rect.adjusted(self._scaled(12, 16), rect.height() - self._scaled(18, 24), 0, 0),
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop,
             "POPBUSTER HOME VIDEO",
         )
+
+    def _paint_default_spine_label(self, painter: QPainter, rect: QRect, label: str) -> None:
+        font = appliance_font(self._font_size(8, 10))
+        painter.setFont(font)
+        metrics = QFontMetrics(font)
+        lines = self._spine_label_lines(label, rect.width(), metrics)
+        total_height = len(lines) * metrics.height()
+        baseline = rect.top() + max(0, (rect.height() - total_height) // 2) + metrics.ascent()
+        painter.setPen(DEFAULT_TAPE_SPINE_TEXT_COLOR)
+        for line in lines:
+            painter.drawText(rect.left(), baseline, line)
+            baseline += metrics.height()
+
+    @staticmethod
+    def _spine_label_lines(label: str, width: int, metrics: QFontMetrics) -> list[str]:
+        lines: list[str] = []
+        for source_line in label.splitlines() or [label]:
+            words = source_line.split()
+            if not words:
+                continue
+            line = words.pop(0)
+            for word in words:
+                candidate = f"{line} {word}"
+                if metrics.horizontalAdvance(candidate) <= width:
+                    line = candidate
+                else:
+                    lines.append(line)
+                    line = word
+            lines.append(line)
+
+        if not lines:
+            return [""]
+        if len(lines) <= 2:
+            return lines
+        remaining = " ".join(lines[1:])
+        return [lines[0], metrics.elidedText(remaining, Qt.TextElideMode.ElideRight, width)]
 
     def _pixmap_for(self, image_path: str) -> QPixmap:
         pixmap = self.image_cache.get(image_path)

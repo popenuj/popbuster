@@ -42,6 +42,7 @@ class TapeDefinition:
     id: str
     title: str
     filters: dict[str, tuple[Any, ...]]
+    tape_name: str | None = None
     rfid_uids: tuple[str, ...] = field(default_factory=tuple)
 
 
@@ -64,6 +65,7 @@ class TapeMenuItem:
     id: str
     title: str
     count: int
+    spine_label: str | None = None
 
 
 class TapeCatalog:
@@ -98,6 +100,7 @@ class TapeCatalog:
                 id=str(raw_tape["id"]),
                 title=str(raw_tape["title"]),
                 filters=_normalize_filters(raw_tape.get("filters", {})),
+                tape_name=_optional_string(raw_tape.get("tape_name")),
                 rfid_uids=_normalize_rfid_uids(raw_tape),
             )
             for raw_tape in raw_tapes
@@ -163,6 +166,7 @@ class TapeCatalog:
                         id=tape_definition.id,
                         title=tape_definition.title,
                         count=len(queue),
+                        spine_label=tape_definition.tape_name or tape_definition.title,
                     )
                 )
         return tuple(items)

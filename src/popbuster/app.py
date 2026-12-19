@@ -909,6 +909,7 @@ class PopbusterController:
                 right_title=self._home_right_title(),
                 right_rows=right_rows,
                 right_image_paths=self._home_right_image_paths(),
+                right_spine_labels=self._home_right_spine_labels(),
                 right_selected_index=self.selected_home_right_row,
                 focused_column=self.home_focused_column,
             )
@@ -1046,6 +1047,7 @@ class PopbusterController:
                     "label": f"{tape_item.title} ({len(queue)})",
                     "title": tape_item.title,
                     "image_path": self._home_tape_image_path(tape_item.id),
+                    "spine_label": tape_item.spine_label,
                 }
             )
         return tuple(items)
@@ -1058,6 +1060,12 @@ class PopbusterController:
     def _home_right_image_paths(self) -> tuple[str | None, ...]:
         return tuple(
             item.get("image_path") if isinstance(item.get("image_path"), str) else None
+            for item in self._home_result_items()
+        )
+
+    def _home_right_spine_labels(self) -> tuple[str | None, ...]:
+        return tuple(
+            item.get("spine_label") if isinstance(item.get("spine_label"), str) else None
             for item in self._home_result_items()
         )
 

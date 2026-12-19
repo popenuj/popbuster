@@ -2,7 +2,6 @@ tapes:
   - id: rinaldi_popenuck_1996
     title: Rinaldi Popenuck 1996
     rfid_uids: []
-    rfid_payload: PB1:TEST
     tape_name: |-
       RINALDI POPENUCK
       1996 -
@@ -34,3 +33,58 @@ tapes:
     tape_name: |-
       RINALDI POPENUCK
       1998 -
+    
+  - id: rinaldi_popenuck_summer_1989_easter_1990
+    title: Rinaldi Popenuck Summer 1989 - Easter 1990
+    rfid_uids: []
+    tape_name: |-
+      RINALDI POPENUCK
+      SUMMER 1989 - EASTER 1990
+
+  - id: gillian_popenuck
+    title: Gillian Popenuck's Cookie Recipe Presentation
+    rfid_uids: []
+    tape_name: |-
+      GILLIAN POPENUCK'S
+      COOKIE RECIPE PRESENTATION
+
+  - id: portland
+    title: Portland Scouting Trip
+    rfid_uids: []
+    tape_name: |-
+      PORTLAND SCOUTING
+      TRIP
+
+  - id: rinaldi_december_1988
+    title: Rinaldi December 1988
+    rfid_uids: []
+    tape_name: |-
+      RINALDI
+      DECEMBER 1988
+
+  - id: rinaldi_family_dinner_july_1994
+    title: Rinaldi Family Dinner July 1994
+    rfid_uids: []
+    tape_name: |-
+      RINALDI FAMILY DINNER
+      JULY 1994
+
+  - id: rinaldi_february_1988_december_1988
+    title: Rinaldi Februar 1988 December 1988
+    rfid_uids: []
+    tape_name: |-
+      RINALDI
+      FEBRUARY 1988 DECEMBER 1988
+
+  - id: rinaldi_popenuck_dec_1988
+    title: Rinaldi Popenuck December 1988
+    rfid_uids: []
+    tape_name: |-
+      RINALDI POPENUCK
+      DECEMBER 1988
+
+  - id: thanksgiving_2002
+    title: Thanksgiving 2002
+    rfid_uids: []
+    tape_name: |-
+      THANKSGIVING 2002

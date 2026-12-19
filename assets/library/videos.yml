@@ -1293,3 +1293,1450 @@ videos:
     duration: 00:03:51
     file: videos/home_videos/rinaldi_popenuck_1998/barbie_video.mp4
     recapture: false
+
+  - id: 1989_albany_daily_life
+    tape_id: rinaldi_popenuck_summer_1989_easter_1990
+    title: "Albany 1989 Daily Life"
+    media_type: home_video
+    collection: "Family Movies"
+    year: 1989
+    people:
+      - mom
+      - dad
+      - gillian
+      - john
+    locations:
+      - albany
+    occasions:
+      - miscellaneous
+    tags:
+      - vhs
+      - digitized
+    duration: 00:25:29
+    file: videos/home_videos/rinaldi_popenuck_summer_1989_easter_1990/1989_albany_daily_life.mp4
+    recapture: false
+
+  - id: 1989_easter
+    tape_id: rinaldi_popenuck_summer_1989_easter_1990
+    title: "Easter 1989"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 1989-03-26
+    year: 1989
+    people:
+      - mom
+      - john
+      - gillian
+      - max
+      - vincent
+      - jessica
+      - jenny
+      - dad
+      - joey
+      - paul
+      - emma
+      - nanny
+    locations:
+      - napa_house
+    occasions:
+      - easter
+    tags:
+      - vhs
+      - digitized
+    duration: 00:10:17
+    file: videos/home_videos/rinaldi_popenuck_summer_1989_easter_1990/1989_easter.mp4
+    recapture: false
+
+  - id: 1989_christmas
+    tape_id: rinaldi_popenuck_summer_1989_easter_1990
+    title: "Christmas 1989"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 1989-12-25
+    year: 1989
+    people:
+      - mom
+      - dad
+      - john
+      - gillian
+      - nanny
+    locations:
+      - albany
+    occasions:
+      - christmas
+    tags:
+      - vhs
+      - digitized
+    duration: 00:19:22
+    file: videos/home_videos/rinaldi_popenuck_summer_1989_easter_1990/1989_christmas.mp4
+    recapture: false
+
+  - id: introducing_betty
+    tape_id: rinaldi_popenuck_summer_1989_easter_1990
+    title: "Introducing Betty to the World"
+    media_type: home_video
+    collection: "Family Movies"
+    year: 1990
+    people:
+      - betty
+      - dad
+      - mom
+      - gillian
+    locations:
+      - albany
+    occasions:
+      - miscellaneous
+    tags:
+      - vhs
+      - digitized
+    duration: 00:05:07
+    file: videos/home_videos/rinaldi_popenuck_summer_1989_easter_1990/introducing_betty.mp4
+    recapture: false
+
+  - id: 1989_christmas_part_2
+    tape_id: rinaldi_popenuck_summer_1989_easter_1990
+    title: "Christmas 1989 Part 2"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 1989-12-25
+    year: 1989
+    people:
+      - john
+      - gillian
+      - dad
+      - mom
+      - zorine
+      - phoebe
+      - vincent
+      - paul
+      - max
+      - theresa
+      - jenny
+      - lena
+      - lou
+      - papa
+      - betty
+      - jessica
+    locations:
+      - albany
+    occasions:
+      - christmas
+    tags:
+      - vhs
+      - digitized
+    duration: 00:19:45
+    file: videos/home_videos/rinaldi_popenuck_summer_1989_easter_1990/1989_christmas_part_2.mp4
+    recapture: false
+
+  - id: 1990_gillians_birthday
+    tape_id: rinaldi_popenuck_summer_1989_easter_1990
+    title: "Gillian\u2019s 4th Birthday"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 1990-01-10
+    year: 1990
+    people:
+      - gillian
+      - john
+      - mom
+      - dad
+      - kris
+      - vincent
+      - jessica
+      - max
+      - nanny
+      - joey
+      - papa
+      - emma
+      - walter
+      - kathy
+      - steve
+      - theresa
+    locations:
+      - albany
+    occasions:
+      - birthdays
+    tags:
+      - vhs
+      - digitized
+    duration: 00:12:28
+    file: videos/home_videos/rinaldi_popenuck_summer_1989_easter_1990/1990_gillians_birthday.mp4
+    recapture: false
+
+  - id: 1990_johns_birthday
+    tape_id: rinaldi_popenuck_summer_1989_easter_1990
+    title: "John\u2019s 2nd Birthday"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 1990-02-06
+    year: 1990
+    people:
+      - john
+      - nanny
+      - papa
+      - dad
+      - mom
+      - gillian
+      - the_clown
+      - emma
+      - paul
+      - theresa
+      - max
+      - anne
+      - walter
+    locations:
+      - albany
+    occasions:
+      - birthdays
+    tags:
+      - vhs
+      - digitized
+    duration: 00:21:25
+    file: videos/home_videos/rinaldi_popenuck_summer_1989_easter_1990/1990_johns_birthday.mp4
+    recapture: false
+
+  - id: 1990_puppet_play
+    tape_id: rinaldi_popenuck_summer_1989_easter_1990
+    title: "1990 Puppet Play"
+    media_type: home_video
+    collection: "Family Movies"
+    year: 1990
+    people:
+      - john
+      - gillian
+      - mom
+      - dad
+    locations:
+      - albany
+    occasions:
+      - miscellaneous
+    tags:
+      - vhs
+      - digitized
+    duration: 00:03:05
+    file: videos/home_videos/rinaldi_popenuck_summer_1989_easter_1990/1990_puppet_play.mp4
+    recapture: false
+
+  - id: 1990_easter
+    tape_id: rinaldi_popenuck_summer_1989_easter_1990
+    title: "Easter 1990"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 1990-04-15
+    year: 1990
+    people:
+      - john
+      - gillian
+      - mom
+      - dad
+    locations:
+      - albany
+    occasions:
+      - easter
+    tags:
+      - vhs
+      - digitized
+    duration: 00:06:41
+    file: videos/home_videos/rinaldi_popenuck_summer_1989_easter_1990/1990_easter.mp4
+    recapture: false
+
+  - id: presentation
+    tape_id: gillian_popenuck
+    title: "Gillian\u2019s Cookie Making Presentation"
+    media_type: home_video
+    collection: "Family Movies"
+    people:
+      - gillian
+    locations:
+      - bryant
+    occasions:
+      - school_event
+    tags:
+      - vhs
+      - digitized
+    duration: 00:07:24
+    file: videos/home_videos/gillian_popenuck/presentation.mp4
+    recapture: false
+
+  - id: exploring_portland_part_1
+    tape_id: portland
+    title: "Exploring Portland 1/2"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 1991-03-02
+    year: 1991
+    people:
+      - mom
+      - dad
+    locations:
+      - portland
+    occasions:
+      - miscellaneous
+    tags:
+      - vhs
+      - digitized
+    duration: 00:09:15
+    file: videos/home_videos/portland/exploring_portland_part_1.mp4
+    recapture: false
+
+  - id: exploring_portland_part_2
+    tape_id: portland
+    title: "Exploring Portland 2/2"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 1991-03-02
+    year: 1991
+    people:
+      - mom
+      - dad
+    locations:
+      - portland
+    occasions:
+      - miscellaneous
+    tags:
+      - vhs
+      - digitized
+    duration: 00:32:27
+    file: videos/home_videos/portland/exploring_portland_part_2.mp4
+    recapture: false
+
+  - id: christmas_1988
+    tape_id: rinaldi_december_1988
+    title: "Christmas 1988"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 1988-12-25
+    year: 1988
+    people:
+      - nanny
+      - dad
+      - gillian
+      - john
+      - mom
+      - lou
+      - lena
+      - jenny
+      - papa
+      - steve
+      - kris
+      - jessica
+    locations:
+      - albany
+    occasions:
+      - christmas
+    tags:
+      - vhs
+      - digitized
+    duration: 00:40:35
+    file: videos/home_videos/rinaldi_december_1988/christmas_1988.mp4
+    recapture: false
+
+  - id: christmas_1993_part_1
+    tape_id: rinaldi_family_dinner_july_1994
+    title: "Christmas 1993, Part 1"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 1993-12-25
+    year: 1993
+    people:
+      - nanny
+      - papa
+      - john
+      - dad
+      - mom
+      - betty
+      - gillian
+    locations:
+      - lake_oswego_house
+    occasions:
+      - christmas
+    tags:
+      - vhs
+      - digitized
+    duration: 00:09:18
+    file: videos/home_videos/rinaldi_family_dinner_july_1994/christmas_1993_part_1.mp4
+    recapture: false
+
+  - id: christmas_1993_part_2
+    tape_id: rinaldi_family_dinner_july_1994
+    title: "Christmas 1993, Part 2"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 1993-12-25
+    year: 1993
+    people:
+      - mom
+      - betty
+      - gillian
+    locations:
+      - lake_oswego_house
+    occasions:
+      - christmas
+    tags:
+      - vhs
+      - digitized
+    duration: 00:02:07
+    file: videos/home_videos/rinaldi_family_dinner_july_1994/christmas_1993_part_2.mp4
+    recapture: false
+
+  - id: july_dinner
+    tape_id: rinaldi_family_dinner_july_1994
+    title: "July Dinner, 1994"
+    media_type: home_video
+    collection: "Family Movies"
+    year: 1994
+    people:
+      - mom
+      - steve
+      - gillian
+      - emma
+      - joey
+      - paul
+      - vincent
+      - max
+      - john
+      - lena
+      - betty
+      - jessica
+      - kris
+      - jenny
+    locations:
+      - napa_house
+    occasions:
+      - miscellaneous
+    tags:
+      - vhs
+      - digitized
+    duration: 00:04:36
+    file: videos/home_videos/rinaldi_family_dinner_july_1994/july_dinner.mp4
+    recapture: false
+
+  - id: christmas_1994
+    tape_id: rinaldi_family_dinner_july_1994
+    title: "Christmas, 1994"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 1994-12-25
+    year: 1994
+    people:
+      - gillian
+      - nanny
+      - betty
+      - john
+      - mom
+      - dad
+      - papa
+    pets:
+      - pearly
+    locations:
+      - lake_oswego_house
+    occasions:
+      - christmas
+    tags:
+      - vhs
+      - digitized
+    duration: 00:11:15
+    file: videos/home_videos/rinaldi_family_dinner_july_1994/christmas_1994.mp4
+    recapture: false
+
+  - id: gillians_9th_bday
+    tape_id: rinaldi_family_dinner_july_1994
+    title: "Gillian\u2019s 9th Birthday"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 1995-01-14
+    year: 1995
+    people:
+      - betty
+      - gillian
+      - john
+    pets:
+      - tiggy
+    locations:
+      - lake_oswego_house
+    occasions:
+      - birthdays
+    tags:
+      - vhs
+      - digitized
+    duration: 00:03:11
+    file: videos/home_videos/rinaldi_family_dinner_july_1994/gillians_9th_bday.mp4
+    recapture: false
+
+  - id: johns_7th_bday
+    tape_id: rinaldi_family_dinner_july_1994
+    title: "John\u2019s 7th Birthday"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 1995-02-06
+    year: 1995
+    people:
+      - mom
+      - betty
+      - dad
+      - john
+      - gillian
+    locations:
+      - lake_oswego_house
+    occasions:
+      - birthdays
+    tags:
+      - vhs
+      - digitized
+    duration: 00:10:14
+    file: videos/home_videos/rinaldi_family_dinner_july_1994/johns_7th_bday.mp4
+    recapture: false
+
+  - id: bettys_5th_bday
+    tape_id: rinaldi_family_dinner_july_1994
+    title: "Betty\u2019s 5th Birthday"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 1995-04-09
+    year: 1995
+    people:
+      - betty
+      - john
+      - mom
+      - gillian
+    pets:
+      - tiggy
+    locations:
+      - lake_oswego_house
+    occasions:
+      - birthdays
+    tags:
+      - vhs
+      - digitized
+    duration: 00:05:21
+    file: videos/home_videos/rinaldi_family_dinner_july_1994/bettys_5th_bday.mp4
+    recapture: false
+
+  - id: easter_1995
+    tape_id: rinaldi_family_dinner_july_1994
+    title: "Easter 1995"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 1995-04-23
+    year: 1995
+    people:
+      - marcia
+      - john
+      - betty
+      - gillian
+    locations:
+      - seattle
+    occasions:
+      - easter
+    tags:
+      - vhs
+      - digitized
+    duration: 00:04:35
+    file: videos/home_videos/rinaldi_family_dinner_july_1994/easter_1995.mp4
+    recapture: false
+
+  - id: the_family_meet_caroline
+    tape_id: rinaldi_family_dinner_july_1994
+    title: "The Family Meet Caroline"
+    media_type: home_video
+    collection: "Family Movies"
+    year: 1995
+    people:
+      - mom
+      - dad
+      - betty
+      - john
+      - gillian
+      - caroline
+    locations:
+      - portland
+    occasions:
+      - miscellaneous
+    tags:
+      - vhs
+      - digitized
+    duration: 00:01:45
+    file: videos/home_videos/rinaldi_family_dinner_july_1994/the_family_meet_caroline.mp4
+    recapture: false
+
+  - id: john_comes_home
+    tape_id: rinaldi_february_1988_december_1988
+    title: "John Comes Home"
+    media_type: home_video
+    collection: "Family Movies"
+    year: 1988
+    people:
+      - gillian
+      - john
+      - mom
+      - anne
+      - dad
+      - nanny
+    pets:
+      - pearly
+    locations:
+      - albany
+    occasions:
+      - miscellaneous
+    tags:
+      - vhs
+      - digitized
+    duration: 00:07:44
+    file: videos/home_videos/rinaldi_february_1988_december_1988/john_comes_home.mp4
+    recapture: false
+
+  - id: gillian_eats_chocolate_john_sleeps
+    tape_id: rinaldi_february_1988_december_1988
+    title: "Gillian Eats Chocolate, John Sleeps"
+    media_type: home_video
+    collection: "Family Movies"
+    year: 1988
+    people:
+      - gillian
+      - john
+      - mom
+      - dad
+      - papa
+    locations:
+      - albany
+    occasions:
+      - miscellaneous
+    tags:
+      - vhs
+      - digitized
+    duration: 00:04:23
+    file: videos/home_videos/rinaldi_february_1988_december_1988/gillian_eats_chocolate_john_sleeps.mp4
+    recapture: false
+
+  - id: max_visits
+    tape_id: rinaldi_february_1988_december_1988
+    title: "Max Visits"
+    media_type: home_video
+    collection: "Family Movies"
+    year: 1988
+    people:
+      - gillian
+      - papa
+      - mom
+      - paul
+      - max
+      - theresa
+    locations:
+      - albany
+    occasions:
+      - miscellaneous
+    tags:
+      - vhs
+      - digitized
+    duration: 00:04:05
+    file: videos/home_videos/rinaldi_february_1988_december_1988/max_visits.mp4
+    recapture: false
+
+  - id: papa_imitates_a_mexican_cake_seller
+    tape_id: rinaldi_february_1988_december_1988
+    title: "Papa Imitates a Mexican Cake Seller?"
+    media_type: home_video
+    collection: "Family Movies"
+    year: 1988
+    people:
+      - mom
+      - nanny
+      - papa
+    locations:
+      - unknown
+    occasions:
+      - miscellaneous
+    tags:
+      - vhs
+      - digitized
+    duration: 00:07:13
+    file: videos/home_videos/rinaldi_february_1988_december_1988/papa_imitates_a_mexican_cake_seller.mp4
+    recapture: false
+
+  - id: max_gets_baptized
+    tape_id: rinaldi_february_1988_december_1988
+    title: "Max Gets Baptized"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 1986-01-09
+    year: 1986
+    people:
+      - max
+      - theresa
+      - paul
+    locations:
+      - unknown
+    occasions:
+      - miscellaneous
+    tags:
+      - vhs
+      - digitized
+    duration: 00:04:34
+    file: videos/home_videos/rinaldi_february_1988_december_1988/max_gets_baptized.mp4
+    recapture: false
+
+  - id: easter_1986
+    tape_id: rinaldi_february_1988_december_1988
+    title: "Easter 1986"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 1988-04-03
+    year: 1988
+    people:
+      - gillian
+      - vincent
+      - jessica
+      - jenny
+      - nanny
+      - dad
+      - kris
+      - mom
+      - steve
+    locations:
+      - unknown
+    occasions:
+      - easter
+    tags:
+      - vhs
+      - digitized
+    duration: 00:03:19
+    file: videos/home_videos/rinaldi_february_1988_december_1988/easter_1986.mp4
+    recapture: false
+
+  - id: john_meets_max
+    tape_id: rinaldi_february_1988_december_1988
+    title: "John Meets Max"
+    media_type: home_video
+    collection: "Family Movies"
+    year: 1988
+    people:
+      - john
+      - mom
+      - papa
+      - max
+      - nanny
+      - gillian
+    locations:
+      - albany
+    occasions:
+      - miscellaneous
+    tags:
+      - vhs
+      - digitized
+    duration: 00:02:37
+    file: videos/home_videos/rinaldi_february_1988_december_1988/john_meets_max.mp4
+    recapture: false
+
+  - id: gillian_and_gina_throw_lemons_at_each_other
+    tape_id: rinaldi_february_1988_december_1988
+    title: "Gillian And Gina Throw Lemons at Each Other"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 1988-05-22
+    year: 1988
+    people:
+      - gillian
+      - gina
+      - mom
+      - nanny
+      - papa
+      - john
+      - marcia
+      - dad
+    locations:
+      - unknown
+    occasions:
+      - miscellaneous
+    tags:
+      - vhs
+      - digitized
+    duration: 00:09:06
+    file: videos/home_videos/rinaldi_february_1988_december_1988/gillian_and_gina_throw_lemons_at_each_other.mp4
+    recapture: false
+
+  - id: the_fam_sees_a_paddleboat
+    tape_id: rinaldi_february_1988_december_1988
+    title: "The Fam Sees a Paddleboat"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 1988-07-23
+    year: 1988
+    people:
+      - john
+      - papa
+      - gillian
+      - mom
+      - nanny
+      - dad
+    locations:
+      - napa_house
+    occasions:
+      - miscellaneous
+    tags:
+      - vhs
+      - digitized
+    duration: 00:15:04
+    file: videos/home_videos/rinaldi_february_1988_december_1988/the_fam_sees_a_paddleboat.mp4
+    recapture: false
+
+  - id: vincent_names_food
+    tape_id: rinaldi_february_1988_december_1988
+    title: "Vincent Names Food"
+    media_type: home_video
+    collection: "Family Movies"
+    year: 1988
+    people:
+      - jessica
+      - vincent
+      - papa
+    locations:
+      - napa_house
+    occasions:
+      - miscellaneous
+    tags:
+      - vhs
+      - digitized
+    duration: 00:02:26
+    file: videos/home_videos/rinaldi_february_1988_december_1988/vincent_names_food.mp4
+    recapture: false
+
+  - id: maxs_first_birthday
+    tape_id: rinaldi_february_1988_december_1988
+    title: "Max\u2019s 1st Birthday"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 1988-11-05
+    year: 1988
+    people:
+      - john
+      - gillian
+      - mom
+      - max
+      - paul
+      - dad
+      - nanny
+      - papa
+    locations:
+      - unknown
+    occasions:
+      - birthdays
+    tags:
+      - vhs
+      - digitized
+    duration: 00:13:17
+    file: videos/home_videos/rinaldi_february_1988_december_1988/maxs_first_birthday.mp4
+    recapture: false
+
+  - id: thanksgiving_1988
+    tape_id: rinaldi_february_1988_december_1988
+    title: "Thanksgiving 1988"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 1988-11-24
+    year: 1988
+    people:
+      - papa
+      - gillian
+      - nanny
+      - jenny
+      - dad
+      - john
+      - vincent
+      - jessica
+      - paul
+      - mom
+      - kris
+      - lena
+      - lou
+      - steve
+      - max
+      - theresa
+    locations:
+      - unknown
+    occasions:
+      - thanksgiving
+    tags:
+      - vhs
+      - digitized
+    duration: 00:19:10
+    file: videos/home_videos/rinaldi_february_1988_december_1988/thanksgiving_1988.mp4
+    recapture: false
+
+  - id: pre_christmas_in_napa
+    tape_id: rinaldi_february_1988_december_1988
+    title: "Pre-Christmas in Napa"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 1988-12-11
+    year: 1988
+    people:
+      - john
+      - mom
+      - max
+      - nanny
+      - paul
+      - dad
+      - theresa
+      - papa
+      - gillian
+    locations:
+      - napa_house
+    occasions:
+      - christmas
+    tags:
+      - vhs
+      - digitized
+    duration: 00:25:21
+    file: videos/home_videos/rinaldi_february_1988_december_1988/pre_christmas_in_napa.mp4
+    recapture: false
+
+  - id: december_7th
+    tape_id: rinaldi_popenuck_dec_1988
+    title: "December 7th, 1988"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 1988-12-07
+    year: 1988
+    people:
+      - john
+    locations:
+      - albany
+    occasions:
+      - christmas
+    tags:
+      - vhs
+      - digitized
+    duration: 00:08:49
+    file: videos/home_videos/rinaldi_popenuck_dec_1988/december_7th.mp4
+    recapture: false
+
+  - id: december_9th
+    tape_id: rinaldi_popenuck_dec_1988
+    title: "December 9th, 1988"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 1988-12-09
+    year: 1988
+    people:
+      - john
+      - gillian
+      - mom
+      - dad
+    locations:
+      - albany
+    occasions:
+      - christmas
+    tags:
+      - vhs
+      - digitized
+    duration: 00:08:20
+    file: videos/home_videos/rinaldi_popenuck_dec_1988/december_9th.mp4
+    recapture: false
+
+  - id: december_10th
+    tape_id: rinaldi_popenuck_dec_1988
+    title: "December 10th, 1988"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 1988-12-10
+    year: 1988
+    people:
+      - john
+      - gillian
+      - mom
+      - dad
+    locations:
+      - albany
+    occasions:
+      - christmas
+    tags:
+      - vhs
+      - digitized
+    duration: 00:03:32
+    file: videos/home_videos/rinaldi_popenuck_dec_1988/december_10th.mp4
+    recapture: false
+
+  - id: december_13th
+    tape_id: rinaldi_popenuck_dec_1988
+    title: "December 13th, 1988"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 1988-12-13
+    year: 1988
+    people:
+      - john
+      - gillian
+      - mom
+    locations:
+      - albany
+    occasions:
+      - christmas
+    tags:
+      - vhs
+      - digitized
+    duration: 00:02:53
+    file: videos/home_videos/rinaldi_popenuck_dec_1988/december_13th.mp4
+    recapture: false
+
+  - id: december_15th
+    tape_id: rinaldi_popenuck_dec_1988
+    title: "December 15th, 1988"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 1988-12-15
+    year: 1988
+    people:
+      - john
+      - gillian
+      - mom
+    locations:
+      - albany
+    occasions:
+      - christmas
+    tags:
+      - vhs
+      - digitized
+    duration: 00:05:59
+    file: videos/home_videos/rinaldi_popenuck_dec_1988/december_15th.mp4
+    recapture: false
+
+  - id: december_17th
+    tape_id: rinaldi_popenuck_dec_1988
+    title: "December 17th, 1988"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 1988-12-17
+    year: 1988
+    people:
+      - mom
+      - dad
+      - john
+      - gillian
+    locations:
+      - albany
+    occasions:
+      - christmas
+    tags:
+      - vhs
+      - digitized
+    duration: 00:05:40
+    file: videos/home_videos/rinaldi_popenuck_dec_1988/december_17th.mp4
+    recapture: false
+
+  - id: december_house_tour
+    tape_id: rinaldi_popenuck_dec_1988
+    title: "December House Tour"
+    media_type: home_video
+    collection: "Family Movies"
+    year: 1988
+    people:
+      - mom
+      - dad
+      - john
+    locations:
+      - albany
+    occasions:
+      - christmas
+    tags:
+      - vhs
+      - digitized
+    duration: 00:15:54
+    file: videos/home_videos/rinaldi_popenuck_dec_1988/december_house_tour.mp4
+    recapture: false
+
+  - id: december_napa_trip
+    tape_id: rinaldi_popenuck_dec_1988
+    title: "December Napa Trip"
+    media_type: home_video
+    collection: "Family Movies"
+    year: 1988
+    people:
+      - john
+      - gillian
+      - mom
+    locations:
+      - napa_house
+    occasions:
+      - christmas
+    tags:
+      - vhs
+      - digitized
+    duration: 00:26:38
+    file: videos/home_videos/rinaldi_popenuck_dec_1988/december_napa_trip.mp4
+    recapture: false
+
+  - id: christmas_1988_part_1
+    tape_id: rinaldi_popenuck_dec_1988
+    title: "Christmas 1988, Part 1"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 1988-12-25
+    year: 1988
+    people:
+      - mom
+      - dad
+      - john
+      - gillian
+      - nanny
+      - papa
+      - jenny
+    locations:
+      - albany
+    occasions:
+      - christmas
+    tags:
+      - vhs
+      - digitized
+    duration: 00:03:38
+    file: videos/home_videos/rinaldi_popenuck_dec_1988/christmas_1988_part_1.mp4
+    recapture: false
+
+  - id: johns_1st_birthday
+    tape_id: rinaldi_popenuck_dec_1988
+    title: "John\u2019s 1st Birthday"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 1989-02-06
+    year: 1989
+    people:
+      - papa
+      - nanny
+      - john
+      - gillian
+      - dad
+    locations:
+      - albany
+    occasions:
+      - christmas
+    tags:
+      - vhs
+      - digitized
+    duration: 00:06:41
+    file: videos/home_videos/rinaldi_popenuck_dec_1988/johns_1st_birthday.mp4
+    recapture: false
+
+  - id: a_spring_day_in_napa_1988
+    tape_id: rinaldi_popenuck_dec_1988
+    title: "A Spring Day in Napa, 1988"
+    media_type: home_video
+    collection: "Family Movies"
+    year: 1989
+    people:
+      - dad
+      - gillian
+      - john
+      - papa
+      - max
+      - theresa
+      - emma
+      - paul
+      - nanny
+      - mom
+    locations:
+      - napa_house
+    occasions:
+      - unknown
+    tags:
+      - vhs
+      - digitized
+    duration: 00:28:06
+    file: videos/home_videos/rinaldi_popenuck_dec_1988/a_spring_day_in_napa.mp4
+    recapture: false
+
+  - id: thanksgiving_2002_part_1
+    tape_id: thanksgiving_2002
+    title: "Thanksgiving 2002, Part 1"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 2002-11-28
+    year: 2002
+    people:
+      - betty
+      - john
+      - caroline
+      - vincent
+      - gillian
+      - papa
+      - steve
+      - mom
+      - zorine
+      - nanny
+      - lou
+    locations:
+      - el_dorado_hills
+    occasions:
+      - thanksgiving
+    tags:
+      - vhs
+      - digitized
+    duration: 00:08:48
+    file: videos/home_videos/thanksgiving_2002/thanksgiving_2002_part_1.mp4
+    recapture: false
+
+  - id: thanksgiving_2002_part_2
+    tape_id: thanksgiving_2002
+    title: "Thanksgiving 2002, Part 2"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 2002-11-28
+    year: 2002
+    people:
+      - mom
+      - zorine
+      - papa
+      - lou
+      - vincent
+      - steve
+      - phoebe
+      - caroline
+      - gillian
+      - betty
+      - jessica
+      - nanny
+      - kris
+      - lena
+    locations:
+      - el_dorado_hills
+    occasions:
+      - thanksgiving
+    tags:
+      - vhs
+      - digitized
+    duration: 00:39:20
+    file: videos/home_videos/thanksgiving_2002/thanksgiving_2002_part_2.mp4
+    recapture: false
+
+  - id: christmas_activities
+    tape_id: thanksgiving_2002
+    title: "Christmas Activities"
+    media_type: home_video
+    collection: "Family Movies"
+    year: 2002
+    people:
+      - mom
+      - gillian
+      - john
+      - papa
+      - nanny
+      - betty
+      - caroline
+    locations:
+      - northern_california
+    occasions:
+      - christmas
+    tags:
+      - vhs
+      - digitized
+    duration: 00:18:17
+    file: videos/home_videos/thanksgiving_2002/christmas_activities.mp4
+    recapture: false
+
+  - id: betty_comes_home
+    tape_id: rinaldi_popenuck_april_1990
+    title: "Betty Comes Home"
+    media_type: home_video
+    collection: "Family Movies"
+    year: 1990
+    people:
+      - betty
+      - gillian
+      - john
+      - mom
+      - dad
+    locations:
+      - albany
+    occasions:
+      - miscellaneous
+    tags:
+      - vhs
+      - digitized
+    duration: 00:08:20
+    file: videos/home_videos/rinaldi_popenuck_april_1990/betty_comes_home.mp4
+    recapture: false
+
+  - id: john_in_the_backyard
+    tape_id: rinaldi_popenuck_april_1990
+    title: "John in the Backyard"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 1990-04-27
+    year: 1990
+    people:
+      - john
+      - mom
+    locations:
+      - albany
+    occasions:
+      - miscellaneous
+    tags:
+      - vhs
+      - digitized
+    duration: 00:05:15
+    file: videos/home_videos/rinaldi_popenuck_april_1990/john_in_the_backyard.mp4
+    recapture: false
+
+  - id: a_spring_day_in_napa_1990
+    tape_id: rinaldi_popenuck_april_1990
+    title: "A Spring Day in Napa,1990"
+    media_type: home_video
+    collection: "Family Movies"
+    year: 1990
+    people:
+      - john
+      - gillian
+      - papa
+      - dad
+      - nanny
+      - betty
+      - mom
+    locations:
+      - napa_house
+    occasions:
+      - unknown
+    tags:
+      - vhs
+      - digitized
+    duration: 00:17:39
+    file: videos/home_videos/rinaldi_popenuck_april_1990/a_spring_day_in_napa_1990.mp4
+    recapture: false
+
+  - id: betty_john_and_gillian_play
+    tape_id: rinaldi_popenuck_april_1990
+    title: "Betty, John, and Gillian Play"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 1990-05-11
+    year: 1990
+    people:
+      - john
+      - gillian
+      - mom
+    locations:
+      - albany
+    occasions:
+      - miscellaneous
+    tags:
+      - vhs
+      - digitized
+    duration: 00:09:41
+    file: videos/home_videos/rinaldi_popenuck_april_1990/betty_john_and_gillian_play.mp4
+    recapture: false
+
+  - id: the_family_in_twain_harte_1990
+    tape_id: rinaldi_popenuck_april_1990
+    title: "The Family in Twain Harte, 1990"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 1990-07-12
+    year: 1990
+    people:
+      - nanny
+      - john
+      - gillian
+      - papa
+      - dad
+      - betty
+      - mom
+    locations:
+      - twain_harte
+    occasions:
+      - unknown
+    tags:
+      - vhs
+      - digitized
+    duration: 00:39:16
+    file: videos/home_videos/rinaldi_popenuck_april_1990/the_family_in_twain_harte_1990.mp4
+    recapture: false
+
+  - id: babies_being_fed
+    tape_id: rinaldi_popenuck_april_1990
+    title: "Babies Being Fed"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 1990-08-19
+    year: 1990
+    people:
+      - john
+      - gillian
+      - mom
+      - dad
+      - betty
+    locations:
+      - albany
+    occasions:
+      - miscellaneous
+    tags:
+      - vhs
+      - digitized
+    duration: 00:10:30
+    file: videos/home_videos/rinaldi_popenuck_april_1990/babies_being_fed.mp4
+    recapture: false
+
+  - id: halloween_1990
+    tape_id: rinaldi_popenuck_april_1990
+    title: "Halloween, 1990"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 1990-10-31
+    year: 1990
+    people:
+      - john
+      - gillian
+      - mom
+      - dad
+      - betty
+    locations:
+      - unknown
+    occasions:
+      - halloween
+    tags:
+      - vhs
+      - digitized
+    duration: 00:12:28
+    file: videos/home_videos/rinaldi_popenuck_april_1990/halloween_1990.mp4
+    recapture: false
+
+  - id: betty_takes_a_bath
+    tape_id: rinaldi_popenuck_april_1990
+    title: "Betty Takes a Bath"
+    media_type: home_video
+    collection: "Family Movies"
+    year: 1990
+    people:
+      - mom
+      - john
+      - betty
+    locations:
+      - albany
+    occasions:
+      - miscellaneous
+    tags:
+      - vhs
+      - digitized
+    duration: 00:03:16
+    file: videos/home_videos/rinaldi_popenuck_april_1990/betty_takes_a_bath.mp4
+    recapture: false
+
+  - id: family_time_1990
+    tape_id: rinaldi_popenuck_april_1990
+    title: "Family Time, 1990"
+    media_type: home_video
+    collection: "Family Movies"
+    date: 1990-11-04
+    year: 1990
+    people:
+      - gillian
+      - betty
+      - dad
+      - mom
+      - john
+    locations:
+      - albany
+    occasions:
+      - miscellaneous
+    tags:
+      - vhs
+      - digitized
+    duration: 00:06:11
+    file: videos/home_videos/rinaldi_popenuck_april_1990/family_time_1990.mp4
+    recapture: false

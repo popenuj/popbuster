@@ -430,6 +430,25 @@ class PopbusterController:
         else:
             self.display.show_idle()
 
+    def redraw_current_screen(self) -> None:
+        """Restore the current UI after a temporary system-level prompt."""
+        if self.state == ApplianceState.MENU:
+            self._show_home_menu()
+        elif self.state == ApplianceState.TAPES:
+            self.display.show_tapes(self._tape_menu_rows(), self.selected_tape)
+        elif self.state == ApplianceState.SETTINGS:
+            self.display.show_settings(self.config, self.selected_setting)
+        elif self.state == ApplianceState.VIDEO_FILTERS:
+            self.display.show_video_filters(
+                self._filter_category_titles(), self.selected_filter_category
+            )
+        elif self.state == ApplianceState.FILTER_VALUES:
+            self.display.show_video_filter_values(
+                self._selected_filter_values(), self.selected_filter_value
+            )
+        elif self.state == ApplianceState.PAUSED:
+            self._show_paused()
+
     def toggle_commercials(self) -> None:
         if self.state != ApplianceState.SETTINGS:
             return

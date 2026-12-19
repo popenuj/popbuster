@@ -320,9 +320,10 @@ The default macOS/development mode still opens two mirrored windows. Pi mode use
 one fullscreen window, hides the cursor, and uses tighter text padding for the
 smaller screen. If HDMI is connected before Popbuster starts, it prefers the
 TV display and routes audio to its HDMI sink; without HDMI it uses the internal
-MAX98357A speaker. Connecting HDMI during active internal-display playback
-pauses the clip and presents a restart prompt. Choose `Restart TV` to reboot
-into the HDMI configuration, or `Cancel` to resume on the internal display.
+MAX98357A speaker. Connecting HDMI from any normal Popbuster screen presents a
+restart prompt. During playback, the clip pauses first. Choose `Restart TV` to
+reboot into the HDMI configuration, or `Cancel` to return to the prior internal
+display screen.
 Set
 `POPBUSTER_OUTPUT_SCREEN=DSI` or `POPBUSTER_OUTPUT_SCREEN=HDMI` to force a
 particular display while troubleshooting, and use

@@ -1509,7 +1509,16 @@ class DesktopApp:
             or self.hdmi_restart_prompt
             or self.hdmi_prompt_dismissed
             or is_hdmi_screen(self.output_screen)
-            or self.controller.state not in {ApplianceState.PLAYING, ApplianceState.PAUSED}
+            or self.controller.state
+            not in {
+                ApplianceState.PLAYING,
+                ApplianceState.PAUSED,
+                ApplianceState.MENU,
+                ApplianceState.TAPES,
+                ApplianceState.SETTINGS,
+                ApplianceState.VIDEO_FILTERS,
+                ApplianceState.FILTER_VALUES,
+            }
         ):
             return False
 
@@ -1545,7 +1554,7 @@ class DesktopApp:
         if self.hdmi_prompt_was_playing:
             self.controller.toggle_play_pause()
         else:
-            self.controller._show_paused()
+            self.controller.redraw_current_screen()
 
     def _restart_for_hdmi(self) -> None:
         power = self.controller.power

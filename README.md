@@ -124,7 +124,7 @@ sudo reboot
 5. Install system packages.
 
 ```bash
-sudo apt install git python3-venv labwc x11-apps wlr-randr
+sudo apt install git python3-venv labwc x11-apps wlr-randr pulseaudio-utils
 ```
 
 6. Configure the DSI display in `/boot/firmware/config.txt`.

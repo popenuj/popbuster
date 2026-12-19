@@ -125,6 +125,12 @@ else
   warn "MAX98357A audio output was not detected."
 fi
 
+if command_available pactl; then
+  pass "HDMI profile control utility is installed."
+else
+  fail "HDMI profile control utility is missing; install pulseaudio-utils."
+fi
+
 if command_available nmcli; then
   network_state="$(nmcli -t -f STATE general status 2>/dev/null || true)"
   if [[ "${network_state}" == "connected" ]]; then

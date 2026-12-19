@@ -27,12 +27,24 @@ find_sink() {
   return 1
 }
 
+activate_hdmi_profiles() {
+  command -v pactl >/dev/null 2>&1 || return 0
+
+  # WirePlumber may leave a Pi HDMI card off even when the TV is connected.
+  # Activating its standard stereo profile creates the PipeWire sink that
+  # Popbuster can then select below.
+  while IFS= read -r card_name; do
+    pactl set-card-profile "${card_name}" output:hdmi-stereo >/dev/null 2>&1 || true
+  done < <(pactl list cards short 2>/dev/null | awk '$2 ~ /\.hdmi$/ {print $2}')
+}
+
 sink_id=""
 case "${mode}" in
   auto)
     sink_id="$(find_sink 'hdmi' || find_sink 'MAX98357A' || true)"
     ;;
   hdmi)
+    activate_hdmi_profiles
     sink_id="$(find_sink 'hdmi' || true)"
     ;;
   internal)

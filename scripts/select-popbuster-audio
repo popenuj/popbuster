@@ -44,6 +44,18 @@ case "${mode}" in
     ;;
 esac
 
+if [[ -z "${sink_id}" && "${mode}" == "hdmi" ]] && command -v systemctl >/dev/null 2>&1; then
+  # On the Pi, WirePlumber can fail to recreate an HDMI sink after the cable
+  # is reconnected even though ALSA has detected the TV. Rebuild its nodes,
+  # then give the new sink a brief moment to register.
+  systemctl --user restart wireplumber >/dev/null 2>&1 || true
+  for _ in 1 2 3 4 5 6; do
+    sleep 0.5
+    sink_id="$(find_sink 'hdmi' || true)"
+    [[ -n "${sink_id}" ]] && break
+  done
+fi
+
 if [[ -n "${sink_id}" ]]; then
   wpctl set-default "${sink_id}"
   # Popbuster manages its own playback volume in five-percent steps. Keep the

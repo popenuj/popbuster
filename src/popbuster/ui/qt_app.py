@@ -118,8 +118,9 @@ def select_output_screen(application: QApplication):
                 return screen
         print(f"popbuster: requested display not found: {requested_name}", flush=True)
 
+    hdmi_connected = physical_hdmi_connection_state()
     for screen in screens:
-        if "hdmi" in screen.name().casefold():
+        if "hdmi" in screen.name().casefold() and hdmi_connected is not False:
             print(f"popbuster: preferring HDMI display {screen.name()}", flush=True)
             return screen
     return application.primaryScreen()
@@ -127,6 +128,32 @@ def select_output_screen(application: QApplication):
 
 def is_hdmi_screen(screen) -> bool:
     return screen is not None and "hdmi" in screen.name().casefold()
+
+
+def drm_output_status_signature() -> tuple[tuple[str, str], ...]:
+    """Return physical DSI/HDMI connector state when running on a Pi."""
+    drm_root = Path("/sys/class/drm")
+    if not drm_root.is_dir():
+        return ()
+
+    statuses: list[tuple[str, str]] = []
+    for status_path in sorted(drm_root.glob("card*-*/status")):
+        connector = status_path.parent.name
+        if "HDMI" not in connector and "DSI" not in connector:
+            continue
+        try:
+            statuses.append((connector, status_path.read_text(encoding="utf-8").strip()))
+        except OSError:
+            continue
+    return tuple(statuses)
+
+
+def physical_hdmi_connection_state() -> bool | None:
+    statuses = drm_output_status_signature()
+    hdmi_statuses = [status for connector, status in statuses if "HDMI" in connector]
+    if not hdmi_statuses:
+        return None
+    return any(status == "connected" for status in hdmi_statuses)
 
 
 def desktop_layout_scale(height: int) -> float:
@@ -1367,6 +1394,7 @@ class DesktopApp:
         self.qt.screenRemoved.connect(self._screen_topology_changed)
         self.media_devices = QMediaDevices()
         self.media_devices.audioOutputsChanged.connect(self._audio_outputs_changed)
+        self.output_status_signature = drm_output_status_signature()
         if self.fullscreen:
             self._hide_cursor()
 
@@ -1395,6 +1423,11 @@ class DesktopApp:
         self.background_timer.setInterval(1_000)
         self.background_timer.timeout.connect(self.controller.poll_background)
         self.background_timer.start()
+
+        self.output_status_timer = QTimer()
+        self.output_status_timer.setInterval(1_000)
+        self.output_status_timer.timeout.connect(self._poll_physical_outputs)
+        self.output_status_timer.start()
 
         self.boot_index = 0
         self.boot_timer = QTimer()
@@ -1473,6 +1506,13 @@ class DesktopApp:
         QTimer.singleShot(1_000, self._refresh_output_routing)
         QTimer.singleShot(2_000, self._refresh_output_routing)
 
+    def _poll_physical_outputs(self) -> None:
+        signature = drm_output_status_signature()
+        if signature == self.output_status_signature:
+            return
+        self.output_status_signature = signature
+        self._screen_topology_changed(None)
+
     def _audio_outputs_changed(self) -> None:
         # HDMI audio can appear or disappear without Wayland replacing the
         # corresponding screen object, so react to PipeWire's device event too.
@@ -1526,7 +1566,7 @@ class DesktopApp:
                 subprocess.run(
                     [str(audio_selector)],
                     check=False,
-                    timeout=2,
+                    timeout=5,
                     env=environment,
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,

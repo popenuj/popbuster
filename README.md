@@ -320,7 +320,12 @@ The default macOS/development mode still opens two mirrored windows. Pi mode use
 one fullscreen window, hides the cursor, and uses tighter text padding for the
 smaller screen. If an HDMI display is connected, Popbuster prefers it over the
 internal DSI display and routes audio to the HDMI sink when PipeWire exposes
-one; without HDMI it uses the internal MAX98357A speaker. Set
+one; without HDMI it uses the internal MAX98357A speaker. The audio choice
+follows the selected screen, rather than an HDMI sink that may linger briefly
+after a cable is removed. HDMI can be connected
+or removed while Popbuster is running: the app moves to the TV and changes its
+audio route when the TV appears, then returns to the appliance hardware when it
+is removed. Set
 `POPBUSTER_OUTPUT_SCREEN=DSI` or `POPBUSTER_OUTPUT_SCREEN=HDMI` to force a
 particular display while troubleshooting, and use
 `POPBUSTER_AUDIO_OUTPUT=internal`, `hdmi`, or `none` to override automatic

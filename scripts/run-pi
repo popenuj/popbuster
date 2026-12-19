@@ -18,10 +18,6 @@ source .venv/bin/activate
 export WAYLAND_DISPLAY
 export XDG_RUNTIME_DIR
 
-if [[ -x "${PROJECT_ROOT}/scripts/select-popbuster-audio" ]]; then
-  "${PROJECT_ROOT}/scripts/select-popbuster-audio" || true
-fi
-
 args=()
 if [[ "${POPBUSTER_SINGLE_DISPLAY}" == "1" ]]; then
   args+=(--single-display)

@@ -4,6 +4,7 @@ import argparse
 import sys
 import os
 from pathlib import Path
+import subprocess
 
 from PySide6.QtCore import QRect, QTime, QTimer, Qt, QUrl
 from PySide6.QtGui import (
@@ -16,7 +17,7 @@ from PySide6.QtGui import (
     QPainter,
     QPixmap,
 )
-from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer, QVideoFrame, QVideoSink
+from PySide6.QtMultimedia import QAudioOutput, QMediaDevices, QMediaPlayer, QVideoFrame, QVideoSink
 from PySide6.QtWidgets import (
     QApplication,
     QLabel,
@@ -122,6 +123,10 @@ def select_output_screen(application: QApplication):
             print(f"popbuster: preferring HDMI display {screen.name()}", flush=True)
             return screen
     return application.primaryScreen()
+
+
+def is_hdmi_screen(screen) -> bool:
+    return screen is not None and "hdmi" in screen.name().casefold()
 
 
 class KeyWindow(QMainWindow):
@@ -1046,6 +1051,12 @@ class QtDisplayVideoAdapter:
         self.player.setVideoSink(self.video_sink)
         self.video_sink.videoFrameChanged.connect(self._video_frame_changed)
 
+    def use_default_audio_output(self) -> None:
+        """Rebind after PipeWire's default sink changes on HDMI hot-plug."""
+        device = QMediaDevices.defaultAudioOutput()
+        if not device.isNull():
+            self.audio.setDevice(device)
+
     def show_boot(self, message: str) -> None:
         self._clear_playback_feedback()
         self.output.show_message(message)
@@ -1317,6 +1328,8 @@ class DesktopApp:
         if self.output_screen is not None:
             self.output.setScreen(self.output_screen)
         self.internal = InternalWindow()
+        self.qt.screenAdded.connect(self._screen_topology_changed)
+        self.qt.screenRemoved.connect(self._screen_topology_changed)
         if self.fullscreen:
             self._hide_cursor()
 
@@ -1407,6 +1420,7 @@ class DesktopApp:
             QTimer.singleShot(50, self._finish_startup_skip)
         else:
             QTimer.singleShot(250, self._start_app_intro)
+        QTimer.singleShot(0, self._refresh_output_routing)
         return self.qt.exec()
 
     def _show_startup_static(self) -> None:
@@ -1417,6 +1431,39 @@ class DesktopApp:
             return
         self.output.show_image(pixmap)
         self.internal.show_image(pixmap)
+
+    def _screen_topology_changed(self, _screen) -> None:
+        # Let Wayland and PipeWire finish registering the output and its sink.
+        QTimer.singleShot(750, self._refresh_output_routing)
+
+    def _refresh_output_routing(self) -> None:
+        output_screen = select_output_screen(self.qt)
+        if output_screen is not self.output_screen:
+            self.output_screen = output_screen
+            if output_screen is not None:
+                print(f"popbuster: moving output to {output_screen.name()}", flush=True)
+                self.output.setScreen(output_screen)
+                if self.fullscreen:
+                    self.output.showFullScreen()
+
+        audio_selector = PROJECT_ROOT / "scripts" / "select-popbuster-audio"
+        if audio_selector.is_file() and os.access(audio_selector, os.X_OK):
+            environment = os.environ.copy()
+            environment["POPBUSTER_AUDIO_OUTPUT"] = (
+                "hdmi" if is_hdmi_screen(output_screen) else "internal"
+            )
+            try:
+                subprocess.run(
+                    [str(audio_selector)],
+                    check=False,
+                    timeout=2,
+                    env=environment,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            except OSError:
+                pass
+        QTimer.singleShot(250, self.adapter.use_default_audio_output)
 
     def _hide_cursor(self) -> None:
         for window in (self.output, self.internal):

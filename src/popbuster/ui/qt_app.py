@@ -1365,6 +1365,8 @@ class DesktopApp:
         self.internal = InternalWindow()
         self.qt.screenAdded.connect(self._screen_topology_changed)
         self.qt.screenRemoved.connect(self._screen_topology_changed)
+        self.media_devices = QMediaDevices()
+        self.media_devices.audioOutputsChanged.connect(self._audio_outputs_changed)
         if self.fullscreen:
             self._hide_cursor()
 
@@ -1470,6 +1472,11 @@ class DesktopApp:
         QTimer.singleShot(250, self._configure_external_display)
         QTimer.singleShot(1_000, self._refresh_output_routing)
         QTimer.singleShot(2_000, self._refresh_output_routing)
+
+    def _audio_outputs_changed(self) -> None:
+        # HDMI audio can appear or disappear without Wayland replacing the
+        # corresponding screen object, so react to PipeWire's device event too.
+        QTimer.singleShot(500, self._refresh_output_routing)
 
     def _configure_external_display(self) -> None:
         display_selector = PROJECT_ROOT / "scripts" / "select-popbuster-display"

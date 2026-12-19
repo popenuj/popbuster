@@ -1504,9 +1504,9 @@ class DesktopApp:
             self._offer_hdmi_restart_if_needed()
         self.hdmi_connected = connected
 
-    def _offer_hdmi_restart_if_needed(self) -> bool:
+    def _offer_hdmi_restart_if_needed(self, *, force: bool = False) -> bool:
         if (
-            not physical_hdmi_connected()
+            (not force and not physical_hdmi_connected())
             or self.hdmi_restart_prompt
             or self.hdmi_prompt_dismissed
             or is_hdmi_screen(self.output_screen)
@@ -1685,6 +1685,8 @@ class DesktopApp:
             self.controller.insert_default_tape()
             if self.controller.current_tape is not None:
                 self.bumper_timer.start()
+        elif key == Qt.Key.Key_H:
+            self._offer_hdmi_restart_if_needed(force=True)
         elif key in (Qt.Key.Key_M, Qt.Key.Key_Space, Qt.Key.Key_Return, Qt.Key.Key_Enter):
             if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
                 self.primary_hold_timer.start()

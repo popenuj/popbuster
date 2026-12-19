@@ -888,6 +888,7 @@ For desktop development, focus either Popbuster window and use:
 | Key | Action |
 | --- | --- |
 | `I` or `1` | Insert the first available tape |
+| `H` | Show the HDMI restart prompt for screenshots/testing |
 | `M`, `Space`, or `Return` | Primary button |
 | `Up` / `Down` | Move menu selection; adjust playback volume while playing; move pause-menu selection while paused |
 | `Right` | Move to the home result column; tap next clip or hold to scrub forward with a time indicator during playback; in settings, change selected setting immediately |

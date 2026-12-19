@@ -1532,6 +1532,10 @@ class DesktopApp:
         return True
 
     def _show_hdmi_restart_prompt(self) -> None:
+        # Labwc may move a fullscreen window to a newly active HDMI output.
+        # Keep this confirmation on the current appliance display until the
+        # user explicitly chooses to restart into the external TV mode.
+        self._show_output_window()
         restart_marker = "▶" if self.hdmi_restart_selection == 0 else " "
         cancel_marker = "▶" if self.hdmi_restart_selection == 1 else " "
         message = "\n".join(

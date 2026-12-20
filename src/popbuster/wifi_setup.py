@@ -262,10 +262,10 @@ select.addEventListener('change', () => customLabel.classList.toggle('hidden', s
 form.addEventListener('submit', async event => {
   event.preventDefault();
   const ssid = select.value === '__other__' ? customSsid.value : select.value;
-  status.textContent = 'Connecting… this phone may briefly lose PopBuster Setup.';
+  status.textContent = 'Sending Wi-Fi details…';
   const response = await fetch('/api/connect', {method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ssid, password: password.value, hidden: select.value === '__other__'})});
   const result = await response.json();
-  status.textContent = result.detail;
+  status.textContent = result.detail + ' This page cannot confirm the final result after PopBuster leaves its setup network. Return to the TV.';
 });
 </script>
 </html>"""

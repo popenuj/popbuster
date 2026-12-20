@@ -642,15 +642,11 @@ class PopbusterController:
                 return
             self.wifi_setup.stop()
             self.state = self.wifi_setup_return_state
-            self._queue_software_update_check()
-            if self._install_pending_software_update():
+            self.video.stop()
+            self.display.show_status("WI-FI CONNECTED\n\nRESTARTING TV TO CHECK FOR UPDATES.")
+            if self.power is not None and self.power.restart():
                 return
-            if self.pending_rfid_uid is not None:
-                self._refresh_pending_library()
-            else:
-                self._return_from_wifi_setup()
-                self._refresh_connected_library()
-            self.last_wifi_connected = True
+            self._error("WI-FI CONNECTED\n\nPLEASE RESTART TV TO CHECK FOR UPDATES.")
             return
 
         if self.last_wifi_connected is False and connected_to_household_wifi:

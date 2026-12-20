@@ -31,7 +31,7 @@ class WifiSetupLauncher:
             return self._view
 
         view = WifiSetupView(
-            ssid=SETUP_SSID,
+            ssid=f"{SETUP_SSID} {_setup_token()}",
             password=_setup_password(),
             url=SETUP_URL,
         )
@@ -94,6 +94,13 @@ class WifiSetupLauncher:
 
 def _setup_password() -> str:
     """Generate a short, screen-readable WPA2 password with no ambiguous glyphs."""
-    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-    groups = ("".join(secrets.choice(alphabet) for _ in range(4)) for _ in range(2))
+    groups = ("".join(secrets.choice(_SETUP_ALPHABET) for _ in range(4)) for _ in range(2))
     return "PB-" + "-".join(groups)
+
+
+_SETUP_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+def _setup_token() -> str:
+    """Avoid colliding with a phone's saved credentials from an earlier setup session."""
+    return "".join(secrets.choice(_SETUP_ALPHABET) for _ in range(4))

@@ -960,7 +960,7 @@ class PopbusterController:
 
         self.display.show_home_menu(
             HomeMenuView(
-                left_title="Popbuster",
+                left_title="PopBuster",
                 left_rows=tuple(str(item["label"]) for item in left_items),
                 left_selected_index=self.selected_home_left_row,
                 right_title=self._home_right_title(),

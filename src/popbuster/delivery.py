@@ -84,7 +84,7 @@ class UnconfiguredLibraryUpdater:
     def refresh(self) -> LibraryRefreshResult:
         return LibraryRefreshResult(
             succeeded=False,
-            detail="Updates are not configured for this Popbuster yet.",
+            detail="Updates are not configured for this PopBuster yet.",
         )
 
 

@@ -1016,7 +1016,7 @@ class PauseMenuWidget(QWidget):
 class OutputWindow(KeyWindow):
     def __init__(self, *, appliance_layout: bool = False) -> None:
         super().__init__()
-        self.setWindowTitle("Popbuster Output / TV")
+        self.setWindowTitle("PopBuster Output / TV")
         self.appliance_layout = appliance_layout
         self.resize(*DSI_SIZE if self.appliance_layout else (960, 540))
         self.message_padding = 0
@@ -1174,7 +1174,7 @@ class OutputWindow(KeyWindow):
 class InternalWindow(KeyWindow):
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("Popbuster Internal Display")
+        self.setWindowTitle("PopBuster Internal Display")
         self.resize(480, 288)
 
         self.stack = QStackedWidget()

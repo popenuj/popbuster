@@ -13,7 +13,7 @@ from popbuster.ports import WifiSetupView
 from popbuster.wifi import WifiStatus
 
 
-SETUP_SSID = "Popbuster Setup"
+SETUP_SSID = "PopBuster Setup"
 SETUP_URL = "http://10.42.0.1:8080"
 
 

@@ -125,8 +125,8 @@ class WifiSetupServer:
                     self._send_json(
                         {
                             "detail": (
-                                "Connecting Popbuster. This phone will leave "
-                                "Popbuster Setup; return to the TV."
+                                "Connecting PopBuster. This phone will leave "
+                                "PopBuster Setup; return to the TV."
                             )
                         }
                     )
@@ -175,7 +175,7 @@ def _status_payload(status: WifiStatus, *, connecting: bool = False) -> dict[str
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Serve the Popbuster phone Wi-Fi setup page.")
+    parser = argparse.ArgumentParser(description="Serve the PopBuster phone Wi-Fi setup page.")
     parser.add_argument("--demo", action="store_true", help="Use simulated networks for Mac development.")
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=8080)
@@ -183,9 +183,9 @@ def main() -> int:
     parser.add_argument(
         "--start-setup-network",
         action="store_true",
-        help="Start a temporary Popbuster Setup Wi-Fi network before serving the page.",
+        help="Start a temporary PopBuster Setup Wi-Fi network before serving the page.",
     )
-    parser.add_argument("--setup-ssid", default="Popbuster Setup")
+    parser.add_argument("--setup-ssid", default="PopBuster Setup")
     parser.add_argument("--setup-password")
     args = parser.parse_args()
 
@@ -202,7 +202,7 @@ def main() -> int:
     if setup_url is not None:
         print(f"Join {args.setup_ssid!r}, then open {setup_url}", flush=True)
     else:
-        print(f"Popbuster Wi-Fi setup available at http://{args.host}:{server.port}", flush=True)
+        print(f"PopBuster Wi-Fi setup available at http://{args.host}:{server.port}", flush=True)
     stopped = threading.Event()
 
     def stop_handler(signum: int, frame: object) -> None:
@@ -225,7 +225,7 @@ _PAGE = """<!doctype html>
 <html lang=\"en\">
 <meta charset=\"utf-8\">
 <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">
-<title>Popbuster Setup</title>
+<title>PopBuster Setup</title>
 <style>
   :root { color-scheme: dark; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
   body { max-width: 36rem; margin: 0 auto; padding: 2rem 1.25rem; background: #000; color: #d8d8d0; }
@@ -242,7 +242,7 @@ _PAGE = """<!doctype html>
   <label>Network<select id=\"ssid\" required></select></label>
   <label id=\"custom-label\" class=\"hidden\">Network name<input id=\"custom-ssid\" autocomplete=\"off\"></label>
   <label>Password<input id=\"password\" type=\"password\" autocomplete=\"current-password\"></label>
-  <button>Connect Popbuster</button>
+  <button>Connect PopBuster</button>
 </form>
 <p id=\"status\" role=\"status\"></p>
 <script>
@@ -262,7 +262,7 @@ select.addEventListener('change', () => customLabel.classList.toggle('hidden', s
 form.addEventListener('submit', async event => {
   event.preventDefault();
   const ssid = select.value === '__other__' ? customSsid.value : select.value;
-  status.textContent = 'Connecting… this phone may briefly lose Popbuster Setup.';
+  status.textContent = 'Connecting… this phone may briefly lose PopBuster Setup.';
   const response = await fetch('/api/connect', {method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ssid, password: password.value, hidden: select.value === '__other__'})});
   const result = await response.json();
   status.textContent = result.detail;

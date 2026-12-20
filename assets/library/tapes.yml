@@ -97,3 +97,12 @@ tapes:
     tape_name: |-
       BETTY
       HOME MOVIES
+
+  - id: caroline_home_movies
+    title: Caroline's Home Movies
+    rfid_uids: ["88:04:F6:F1"]
+    filters:
+      people: [caroline]
+    tape_name: |-
+      CAROLINE
+      HOME MOVIES

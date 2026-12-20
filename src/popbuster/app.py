@@ -143,6 +143,7 @@ class PopbusterController:
         self.pending_rfid_uid: str | None = None
         self.wifi_setup_return_state = ApplianceState.SETTINGS
         self.wifi_setup_seen_network_change = False
+        self.wifi_setup_connection_attempted = False
         self.last_wifi_connected: bool | None = None
         self.software_update_check_pending = False
 
@@ -603,6 +604,7 @@ class PopbusterController:
             return
         self.wifi_setup_return_state = return_state
         self.wifi_setup_seen_network_change = False
+        self.wifi_setup_connection_attempted = False
         self.state = ApplianceState.WIFI_SETUP
         self.display.show_wifi_setup(view)
 
@@ -612,6 +614,7 @@ class PopbusterController:
         self.wifi_setup.stop()
         self.pending_rfid_uid = None
         self.wifi_setup_seen_network_change = False
+        self.wifi_setup_connection_attempted = False
         self._return_from_wifi_setup()
 
     def poll_background(self) -> None:
@@ -621,6 +624,17 @@ class PopbusterController:
             status.connected and status.ssid != WIFI_SETUP_CONNECTION
         )
         if self.state == ApplianceState.WIFI_SETUP:
+            setup_status = self.wifi_setup.status()
+            if setup_status is not None and setup_status.detail == "Connecting...":
+                self.wifi_setup_connection_attempted = True
+            elif (
+                self.wifi_setup_connection_attempted
+                and setup_status is not None
+                and not setup_status.connected
+            ):
+                self.wifi_setup.stop()
+                self._error("WI-FI CONNECTION FAILED\n\nCHECK THE PASSWORD AND TRY AGAIN.")
+                return
             if not connected_to_household_wifi:
                 self.wifi_setup_seen_network_change = True
                 return

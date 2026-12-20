@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 import secrets
 import subprocess
 import sys
 import time
+from urllib.error import URLError
+from urllib.request import urlopen
 
 from popbuster.ports import WifiSetupView
+from popbuster.wifi import WifiStatus
 
 
 SETUP_SSID = "Popbuster Setup"
@@ -70,6 +74,22 @@ class WifiSetupLauncher:
                 self._process.wait(timeout=3)
         self._process = None
         self._view = None
+
+    def status(self) -> WifiStatus | None:
+        if self._process is None or self._process.poll() is not None:
+            return None
+        try:
+            with urlopen(f"{SETUP_URL}/api/status", timeout=0.25) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+        except (OSError, URLError, ValueError):
+            return None
+        if bool(payload.get("connecting")):
+            return WifiStatus(False, detail="Connecting...")
+        return WifiStatus(
+            bool(payload.get("connected")),
+            str(payload["ssid"]) if payload.get("ssid") else None,
+            str(payload.get("detail", "")),
+        )
 
 
 def _setup_password() -> str:

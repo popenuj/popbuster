@@ -6,6 +6,7 @@ from typing import Protocol
 
 from popbuster.catalog import Tape
 from popbuster.config import AppConfig
+from popbuster.wifi import WifiStatus
 
 
 @dataclass(frozen=True)
@@ -125,6 +126,8 @@ class WifiSetupPort(Protocol):
     """Starts and stops the temporary phone onboarding service."""
 
     def start(self) -> WifiSetupView: ...
+
+    def status(self) -> WifiStatus | None: ...
 
     def stop(self) -> None: ...
 

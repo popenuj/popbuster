@@ -71,6 +71,10 @@ class WifiSetupServer:
         except (OSError, ValueError) as error:
             self._last_result = WifiStatus(False, detail=str(error))
 
+    def connection_in_progress(self) -> bool:
+        with self._connect_lock:
+            return self._connect_thread is not None and self._connect_thread.is_alive()
+
     def _handler_class(self) -> type[BaseHTTPRequestHandler]:
         setup = self
 
@@ -92,7 +96,12 @@ class WifiSetupServer:
                         }
                     )
                 elif self.path == "/api/status":
-                    self._send_json(_status_payload(setup._last_result))
+                    self._send_json(
+                        _status_payload(
+                            setup._last_result,
+                            connecting=setup.connection_in_progress(),
+                        )
+                    )
                 else:
                     self.send_error(HTTPStatus.NOT_FOUND)
 
@@ -156,8 +165,13 @@ def _read_json(handler: BaseHTTPRequestHandler) -> dict[str, object]:
     return payload
 
 
-def _status_payload(status: WifiStatus) -> dict[str, object]:
-    return {"connected": status.connected, "ssid": status.ssid, "detail": status.detail}
+def _status_payload(status: WifiStatus, *, connecting: bool = False) -> dict[str, object]:
+    return {
+        "connected": status.connected,
+        "ssid": status.ssid,
+        "detail": status.detail,
+        "connecting": connecting,
+    }
 
 
 def main() -> int:

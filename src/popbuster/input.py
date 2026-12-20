@@ -32,5 +32,7 @@ GPIO_BUTTON_PINS = {
     InputAction.LEFT: 12,
     InputAction.RIGHT: 13,
     InputAction.PRIMARY: 16,
-    InputAction.MENU: 20,
+    # GPIO20 is reserved by the MAX98357A I2S audio overlay on Pi 5.
+    # GPIO26 is the adjacent free header pin (physical pin 37).
+    InputAction.MENU: 26,
 }

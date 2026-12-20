@@ -1610,6 +1610,11 @@ class DesktopApp:
         else:
             QTimer.singleShot(250, self._start_app_intro)
         QTimer.singleShot(0, self._refresh_output_routing)
+        # PipeWire may create the MAX98357A sink after the first event-loop
+        # turn. Retry after its devices settle so the selected sink reaches
+        # Popbuster's intended full system level instead of PipeWire's 40%.
+        QTimer.singleShot(1_000, self._refresh_output_routing)
+        QTimer.singleShot(3_000, self._refresh_output_routing)
         return self.qt.exec()
 
     def _show_startup_static(self) -> None:
@@ -1787,6 +1792,15 @@ class DesktopApp:
         self.internal.show_video()
         self.adapter.load(APP_START_VIDEO_PATH)
         self.adapter.play()
+        # Some Qt/FFmpeg combinations do not emit EndOfMedia for this short
+        # startup clip. Never leave the appliance on its black video surface.
+        QTimer.singleShot(8_000, self._finish_stalled_app_intro)
+
+    def _finish_stalled_app_intro(self) -> None:
+        if not self.playing_app_start_video:
+            return
+        print("popbuster: app-start fallback finished", flush=True)
+        self._start_boot_sequence()
 
     def _finish_startup_skip(self) -> None:
         self.playing_app_start_video = False

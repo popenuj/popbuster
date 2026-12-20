@@ -864,7 +864,7 @@ external button resistors are required.
 | Left | GPIO12 | 32 |
 | Right | GPIO13 | 33 |
 | Select | GPIO16 | 36 |
-| Menu | GPIO20 | 38 |
+| Menu | GPIO26 | 37 |
 
 `Select` behaves as `Primary`: hold it for 1.2 seconds to eject. From Home,
 `Menu` opens Settings; press it again there to return Home. During playback it

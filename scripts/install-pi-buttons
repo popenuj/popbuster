@@ -16,4 +16,4 @@ if ! "${PYTHON}" -c 'import gpiod' >/dev/null 2>&1; then
 fi
 
 "${PYTHON}" -c 'import gpiod; print("Popbuster GPIO button support is ready.")'
-echo "Buttons use GPIO5, GPIO6, GPIO12, GPIO13, GPIO16, and GPIO20 with internal pull-ups."
+echo "Buttons use GPIO5, GPIO6, GPIO12, GPIO13, GPIO16, and GPIO26 with internal pull-ups."

@@ -11,7 +11,7 @@ fi
 sink_ids() {
   wpctl status 2>/dev/null \
     | sed -n '/Sinks:/,/Sources:/p' \
-    | sed -n 's/.* \([0-9][0-9]*\)\..*/\1/p'
+    | sed -n 's/^[^0-9]*\([0-9][0-9]*\)\..*/\1/p'
 }
 
 find_sink() {

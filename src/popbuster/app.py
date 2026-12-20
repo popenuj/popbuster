@@ -15,6 +15,7 @@ from popbuster.ports import (
     PauseMenuView,
     PlaybackContext,
     PowerPort,
+    SoftwareUpdaterPort,
     VideoPort,
     WifiSetupPort,
 )
@@ -96,6 +97,7 @@ class PopbusterController:
         wifi_setup: WifiSetupPort,
         wifi: WifiPort,
         library_updater: LibraryUpdaterPort,
+        software_updater: SoftwareUpdaterPort,
         catalog_loader: Callable[[], TapeCatalog],
         power: PowerPort | None = None,
     ) -> None:
@@ -108,6 +110,7 @@ class PopbusterController:
         self.wifi_setup = wifi_setup
         self.wifi = wifi
         self.library_updater = library_updater
+        self.software_updater = software_updater
         self.catalog_loader = catalog_loader
         self.power = power
         self.video.set_volume(self.config.playback_volume_percent / 100)
@@ -139,6 +142,7 @@ class PopbusterController:
         self.pending_rfid_uid: str | None = None
         self.wifi_setup_return_state = ApplianceState.SETTINGS
         self.last_wifi_connected: bool | None = None
+        self.software_update_check_pending = False
 
     def boot_message(self, index: int) -> bool:
         if index >= len(BOOT_MESSAGES):
@@ -617,6 +621,9 @@ class PopbusterController:
                 return
             self.wifi_setup.stop()
             self.state = self.wifi_setup_return_state
+            self._queue_software_update_check()
+            if self._install_pending_software_update():
+                return
             if self.pending_rfid_uid is not None:
                 self._refresh_pending_library()
             else:
@@ -626,8 +633,12 @@ class PopbusterController:
             return
 
         if self.last_wifi_connected is False and connected_to_household_wifi:
+            self._queue_software_update_check()
+            if self._install_pending_software_update():
+                return
             self._refresh_connected_library()
         self.last_wifi_connected = connected_to_household_wifi
+        self._install_pending_software_update()
 
     def shutdown(self) -> None:
         self.wifi_setup.stop()
@@ -673,6 +684,31 @@ class PopbusterController:
                 f"popbuster: library refresh skipped: {result.detail}",
                 flush=True,
             )
+
+    def _queue_software_update_check(self) -> None:
+        self.software_update_check_pending = True
+
+    def _install_pending_software_update(self) -> bool:
+        if not self.software_update_check_pending:
+            return False
+        if self.state in {ApplianceState.BOOTING, ApplianceState.BUMPER, ApplianceState.PLAYING, ApplianceState.PAUSED}:
+            return False
+
+        self.software_update_check_pending = False
+        result = self.software_updater.refresh()
+        if not result.succeeded:
+            print(f"popbuster: software update skipped: {result.detail}", flush=True)
+            return False
+        if not result.updated:
+            return False
+
+        print(f"popbuster: software update installed ({result.detail})", flush=True)
+        self.video.stop()
+        self.display.show_status("SOFTWARE UPDATE INSTALLED...\n\nRESTARTING TV.")
+        if self.power is not None and self.power.restart():
+            return True
+        self._error("UPDATE INSTALLED\n\nPLEASE RESTART TV.")
+        return False
 
     def _return_from_wifi_setup(self) -> None:
         self.state = self.wifi_setup_return_state

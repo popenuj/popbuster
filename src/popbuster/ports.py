@@ -58,6 +58,15 @@ class LibraryRefreshResult:
     detail: str = ""
 
 
+@dataclass(frozen=True)
+class SoftwareUpdateResult:
+    """Outcome of checking the approved Popbuster application release."""
+
+    succeeded: bool
+    updated: bool = False
+    detail: str = ""
+
+
 class DisplayPort(Protocol):
     def show_boot(self, message: str) -> None: ...
 
@@ -124,6 +133,12 @@ class LibraryUpdaterPort(Protocol):
     """Refreshes the local catalog and media cache from the delivery service."""
 
     def refresh(self) -> LibraryRefreshResult: ...
+
+
+class SoftwareUpdaterPort(Protocol):
+    """Checks for and installs the approved Popbuster application release."""
+
+    def refresh(self) -> SoftwareUpdateResult: ...
 
 
 class PowerPort(Protocol):

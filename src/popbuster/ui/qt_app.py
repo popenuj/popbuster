@@ -41,6 +41,7 @@ from popbuster.input import InputAction
 from popbuster.power import SystemPowerControl
 from popbuster.ports import HomeMenuView, PauseMenuView, PlaybackContext, WifiSetupView
 from popbuster.resume import ResumeStore
+from popbuster.software_update import GithubSoftwareUpdater, NoopSoftwareUpdater
 from popbuster.wifi import DemoWifi, NetworkManagerWifi
 from popbuster.wifi_launcher import WifiSetupLauncher
 
@@ -1530,6 +1531,11 @@ class DesktopApp:
             wifi_setup=WifiSetupLauncher(PROJECT_ROOT),
             wifi=DemoWifi() if sys.platform == "darwin" else NetworkManagerWifi(),
             library_updater=library_updater_for_source(PROJECT_ROOT),
+            software_updater=(
+                GithubSoftwareUpdater(PROJECT_ROOT)
+                if sys.platform.startswith("linux")
+                else NoopSoftwareUpdater()
+            ),
             catalog_loader=load_catalog,
             power=SystemPowerControl(enabled=sys.platform.startswith("linux")),
         )

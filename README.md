@@ -261,9 +261,12 @@ GitHub repository's **Settings > Deploy keys** with write access disabled, then
 run the installer again. Each Pi should have its own key.
 
 At startup, Popbuster waits briefly for its saved Wi-Fi connection and then
-checks the `release` branch. If a newer approved version is available, it
-installs and verifies it before the kiosk opens. A failed installation restores
-the previous working revision. To bypass a check during troubleshooting:
+checks the `release` branch. It also checks once after a successful household
+Wi-Fi setup or later reconnection. A check during active or paused playback is
+deferred until Popbuster returns to a non-playback screen. If a newer approved
+version is available, Popbuster installs and verifies it, then restarts into
+the updated application. A failed installation restores the previous working
+revision. To bypass a startup check during troubleshooting:
 
 ```bash
 POPBUSTER_AUTO_UPDATE=0 scripts/run-pi

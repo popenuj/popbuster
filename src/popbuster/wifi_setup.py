@@ -236,7 +236,7 @@ _PAGE = """<!doctype html>
   #status { min-height: 1.5rem; color: #9d9d95; }
   .hidden { display: none; }
 </style>
-<h1>POPBUSTER SETUP</h1>
+<h1>PopBuster Setup</h1>
 <p>Choose the Wi-Fi network for this TV.</p>
 <form id=\"setup\">
   <label>Network<select id=\"ssid\" required></select></label>

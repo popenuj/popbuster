@@ -39,7 +39,7 @@ class ApplianceState(Enum):
 
 
 BOOT_MESSAGES = (
-    "POPBUSTER BIOS 0.1",
+    "PopBuster BIOS 0.1",
     "CHECKING TAPE BAY...",
     "SPINNING UP PHV DECK...",
     "RETICULATING SPLINES...",

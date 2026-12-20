@@ -211,7 +211,7 @@ class HomeMenuWidget(QWidget):
         if self.view is None:
             painter.setPen(WHITE)
             painter.setFont(appliance_font(18))
-            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "POPBUSTER")
+            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "PopBuster")
             return
 
         margin = self._scaled(18, 28)
@@ -240,7 +240,7 @@ class HomeMenuWidget(QWidget):
         painter.drawText(
             rect,
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-            "POPBUSTER HOME VIDEO",
+            "PopBuster HOME VIDEO",
         )
 
         painter.setFont(appliance_font(self._font_size(10, 13)))
@@ -471,7 +471,7 @@ class HomeMenuWidget(QWidget):
         painter.drawText(
             rect.adjusted(self._scaled(12, 16), rect.height() - self._scaled(18, 24), 0, 0),
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop,
-            "POPBUSTER HOME VIDEO",
+            "PopBuster HOME VIDEO",
         )
 
     def _paint_default_spine_label(self, painter: QPainter, rect: QRect, label: str) -> None:
@@ -1270,13 +1270,13 @@ class QtDisplayVideoAdapter:
 
     def show_idle(self) -> None:
         self._clear_playback_feedback()
-        self.output.show_message("POPBUSTER", blue=True)
-        self.internal.show_status("POPBUSTER", blue=True)
+        self.output.show_message("PopBuster", blue=True)
+        self.internal.show_status("PopBuster", blue=True)
 
     def show_bumper(self) -> None:
         self._clear_playback_feedback()
-        self.output.show_message("PHV\nPOPBUSTER HOME VIDEO", blue=True)
-        self.internal.show_status("PHV\nPOPBUSTER HOME VIDEO", blue=True)
+        self.output.show_message("PHV\nPopBuster HOME VIDEO", blue=True)
+        self.internal.show_status("PHV\nPopBuster HOME VIDEO", blue=True)
 
     def show_playing(self, context: PlaybackContext, resumed: bool) -> None:
         self._clear_playback_feedback()
@@ -1437,9 +1437,9 @@ class QtDisplayVideoAdapter:
             else view.left_selected_index
         )
         if not rows:
-            return "POPBUSTER"
+            return "PopBuster"
         selected_index = min(max(0, selected_index), len(rows) - 1)
-        return f"POPBUSTER\n{rows[selected_index]}"
+        return f"PopBuster\n{rows[selected_index]}"
 
     def load(self, path: Path) -> None:
         source = QUrl.fromLocalFile(str(path))

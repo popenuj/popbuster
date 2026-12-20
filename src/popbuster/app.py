@@ -49,6 +49,7 @@ BOOT_MESSAGES = (
 SETTINGS_COUNT = 4
 POWER_OFF_SETTING = 0
 WIFI_SETUP_SETTING = 1
+WIFI_SETUP_CONNECTION = "popbuster-setup"
 OPENING_JINGLE_SETTING = 2
 COMMERCIALS_SETTING = 3
 MENU_ITEMS = ("Tapes", "Video filters", "Shuffle all videos", "Settings")
@@ -141,6 +142,7 @@ class PopbusterController:
         self.active_home_filters: dict[str, tuple[str | int, ...]] = {}
         self.pending_rfid_uid: str | None = None
         self.wifi_setup_return_state = ApplianceState.SETTINGS
+        self.wifi_setup_seen_network_change = False
         self.last_wifi_connected: bool | None = None
         self.software_update_check_pending = False
 
@@ -600,6 +602,7 @@ class PopbusterController:
             self._error(f"WI-FI SETUP FAILED: {error}")
             return
         self.wifi_setup_return_state = return_state
+        self.wifi_setup_seen_network_change = False
         self.state = ApplianceState.WIFI_SETUP
         self.display.show_wifi_setup(view)
 
@@ -608,16 +611,20 @@ class PopbusterController:
             return
         self.wifi_setup.stop()
         self.pending_rfid_uid = None
+        self.wifi_setup_seen_network_change = False
         self._return_from_wifi_setup()
 
     def poll_background(self) -> None:
         """React to household Wi-Fi becoming available without interrupting playback."""
         status = self.wifi.status()
         connected_to_household_wifi = (
-            status.connected and status.ssid != "popbuster-setup"
+            status.connected and status.ssid != WIFI_SETUP_CONNECTION
         )
         if self.state == ApplianceState.WIFI_SETUP:
             if not connected_to_household_wifi:
+                self.wifi_setup_seen_network_change = True
+                return
+            if not self.wifi_setup_seen_network_change:
                 return
             self.wifi_setup.stop()
             self.state = self.wifi_setup_return_state
@@ -646,7 +653,7 @@ class PopbusterController:
     def _request_library_refresh(self, uid: str) -> None:
         self.pending_rfid_uid = uid
         status = self.wifi.status()
-        if status.connected and status.ssid != "popbuster-setup":
+        if status.connected and status.ssid != WIFI_SETUP_CONNECTION:
             self._refresh_pending_library()
             return
         self.open_wifi_setup(return_state=self.state)

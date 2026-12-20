@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import signal
 import threading
+import time
 from typing import Any
 
 from popbuster.wifi import DemoWifi, NetworkManagerWifi, WifiPort, WifiStatus
@@ -18,6 +19,8 @@ class WifiSetupServer:
         self.wifi = wifi
         self._server: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
+        self._connect_thread: threading.Thread | None = None
+        self._connect_lock = threading.Lock()
         self._last_result = wifi.status()
         self._networks = wifi.scan() if networks is None else networks
 
@@ -45,6 +48,28 @@ class WifiSetupServer:
             self._thread.join(timeout=2)
         self._server = None
         self._thread = None
+
+    def connect_async(self, ssid: str, password: str, *, hidden: bool) -> bool:
+        """Acknowledge the phone before taking down its temporary network."""
+        with self._connect_lock:
+            if self._connect_thread is not None and self._connect_thread.is_alive():
+                return False
+            self._last_result = WifiStatus(False, detail="Connecting...")
+            self._connect_thread = threading.Thread(
+                target=self._connect,
+                args=(ssid, password, hidden),
+                daemon=True,
+            )
+            self._connect_thread.start()
+        return True
+
+    def _connect(self, ssid: str, password: str, hidden: bool) -> None:
+        # Let the phone receive the HTTP acknowledgement before its hotspot goes away.
+        time.sleep(0.25)
+        try:
+            self._last_result = self.wifi.connect(ssid, password, hidden=hidden)
+        except (OSError, ValueError) as error:
+            self._last_result = WifiStatus(False, detail=str(error))
 
     def _handler_class(self) -> type[BaseHTTPRequestHandler]:
         setup = self
@@ -77,13 +102,25 @@ class WifiSetupServer:
                     return
                 try:
                     payload = _read_json(self)
-                    status = setup.wifi.connect(
+                    started = setup.connect_async(
                         str(payload.get("ssid", "")),
                         str(payload.get("password", "")),
                         hidden=bool(payload.get("hidden", False)),
                     )
-                    setup._last_result = status
-                    self._send_json(_status_payload(status), HTTPStatus.OK if status.connected else HTTPStatus.BAD_REQUEST)
+                    if not started:
+                        self._send_json(
+                            {"detail": "A connection is already in progress."},
+                            HTTPStatus.CONFLICT,
+                        )
+                        return
+                    self._send_json(
+                        {
+                            "detail": (
+                                "Connecting Popbuster. This phone will leave "
+                                "Popbuster Setup; return to the TV."
+                            )
+                        }
+                    )
                 except (ValueError, json.JSONDecodeError) as error:
                     self._send_json({"connected": False, "detail": str(error)}, HTTPStatus.BAD_REQUEST)
 
@@ -214,7 +251,7 @@ form.addEventListener('submit', async event => {
   status.textContent = 'Connecting… this phone may briefly lose Popbuster Setup.';
   const response = await fetch('/api/connect', {method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ssid, password: password.value, hidden: select.value === '__other__'})});
   const result = await response.json();
-  status.textContent = result.connected ? `Connected to ${result.ssid}. You can return to Popbuster.` : result.detail;
+  status.textContent = result.detail;
 });
 </script>
 </html>"""

@@ -88,3 +88,12 @@ tapes:
     rfid_uids: []
     tape_name: |-
       THANKSGIVING 2002
+
+  - id: betty_home_movies
+    title: Betty's Home Movies
+    rfid_uids: ["88:04:F5:F1"]
+    filters:
+      people: [betty]
+    tape_name: |-
+      BETTY
+      HOME MOVIES

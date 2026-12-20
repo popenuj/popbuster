@@ -178,7 +178,7 @@ class PopbusterController:
         tape_id = self.catalog.tape_id_for_rfid_uid(uid)
         if tape_id is None:
             if self.state in {ApplianceState.IDLE, ApplianceState.ERROR, ApplianceState.MENU}:
-                self._request_library_refresh(uid)
+                self._error("UNKNOWN TAPE\n\nCALL CUSTOMER SUPPORT")
             return
         print(f"popbuster: recognized RFID UID {uid!r} as {tape_id}", flush=True)
         if self.catalog.queue_for_tape(tape_id):

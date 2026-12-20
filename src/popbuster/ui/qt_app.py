@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from popbuster.app import ApplianceState, PopbusterController
+from popbuster.app import ApplianceState, HOME_LEFT_COLUMN, PopbusterController
 from popbuster.adapters.gpio_buttons import (
     GPIOButtonEvent,
     GPIOButtonReader,
@@ -325,15 +325,22 @@ class HomeMenuWidget(QWidget):
         painter.setFont(title_font)
         painter.drawText(rect.left(), rect.top(), rect.width(), self._scaled(26, 34), 0, view.right_title.upper())
 
-        rows = self._visible_rows(view.right_rows, view.right_selected_index, view.focused_column == "right")
-        start = self._visible_window_start(len(view.right_rows), view.right_selected_index)
+        visible_rows = self._right_visible_row_count()
+        rows = self._visible_rows(
+            view.right_rows,
+            view.right_selected_index,
+            view.focused_column == "right",
+            visible_rows=visible_rows,
+        )
+        start = self._visible_window_start(
+            len(view.right_rows),
+            view.right_selected_index,
+            visible_rows=visible_rows,
+        )
         top = rect.top() + self._scaled(38, 46)
         gap = self._scaled(8, 10)
         available_height = max(1, rect.bottom() - top)
-        row_height = max(
-            self._scaled(42, 54),
-            (available_height - gap * max(0, len(rows) - 1)) // max(1, len(rows)),
-        )
+        row_height = max(1, (available_height - gap * max(0, len(rows) - 1)) // max(1, len(rows)))
 
         painter.setFont(row_font)
         source_offset = 0
@@ -537,14 +544,21 @@ class HomeMenuWidget(QWidget):
             self.image_cache[image_path] = pixmap
         return pixmap
 
-    def _visible_rows(self, items: tuple[str, ...], selected_index: int, focused: bool) -> list[str]:
+    def _visible_rows(
+        self,
+        items: tuple[str, ...],
+        selected_index: int,
+        focused: bool,
+        *,
+        visible_rows: int | None = None,
+    ) -> list[str]:
         if not items:
             return ["  No items found"]
 
         selected_index = min(max(0, selected_index), len(items) - 1)
-        visible_rows = self._visible_row_count()
-        start = self._visible_window_start(len(items), selected_index)
-        end = min(len(items), start + visible_rows)
+        row_count = visible_rows or self._visible_row_count()
+        start = self._visible_window_start(len(items), selected_index, visible_rows=row_count)
+        end = min(len(items), start + row_count)
 
         rows: list[str] = []
         if start > 0:
@@ -557,15 +571,26 @@ class HomeMenuWidget(QWidget):
             rows.append("  ...")
         return rows
 
-    def _visible_window_start(self, total_rows: int, selected_index: int) -> int:
-        visible_rows = self._visible_row_count()
-        if total_rows <= visible_rows:
+    def _visible_window_start(
+        self,
+        total_rows: int,
+        selected_index: int,
+        *,
+        visible_rows: int | None = None,
+    ) -> int:
+        row_count = visible_rows or self._visible_row_count()
+        if total_rows <= row_count:
             return 0
-        half = visible_rows // 2
+        half = row_count // 2
         return min(
             max(0, selected_index - half),
-            max(0, total_rows - visible_rows),
+            max(0, total_rows - row_count),
         )
+
+    def _right_visible_row_count(self) -> int:
+        # Tape labels need enough height to be legible photographs, unlike the
+        # denser text-only filter list beside them.
+        return 4 if self.appliance_layout else self._visible_row_count()
 
     def _visible_row_count(self) -> int:
         height = max(1, self.height())
@@ -1219,6 +1244,10 @@ class QtDisplayVideoAdapter:
         self.volume_notice_timer.setSingleShot(True)
         self.volume_notice_timer.setInterval(1200)
         self.volume_notice_timer.timeout.connect(self._hide_volume_notice)
+        self.playback_info_timer = QTimer()
+        self.playback_info_timer.setSingleShot(True)
+        self.playback_info_timer.setInterval(4000)
+        self.playback_info_timer.timeout.connect(self._hide_volume_notice)
         self.paused_position_ms: int | None = None
         self.paused_duration_ms = 0
         self.paused_context: PlaybackContext | None = None
@@ -1254,7 +1283,7 @@ class QtDisplayVideoAdapter:
         self.output.show_video()
         self.internal.show_video()
         self.output.show_playback_overlay(self._now_playing_text(context), expanded=True)
-        self.volume_notice_timer.start()
+        self.playback_info_timer.start()
 
     def show_paused(self, context: PlaybackContext, view: PauseMenuView) -> None:
         self.output.show_video()
@@ -1271,12 +1300,14 @@ class QtDisplayVideoAdapter:
         self.internal.show_status(message)
 
     def show_volume(self, percent: int) -> None:
+        self.playback_info_timer.stop()
         self.output.show_volume(percent)
         self.volume_notice_timer.start()
 
     def show_playback_feedback(
         self, direction: int, position_ms: int, duration_ms: int
     ) -> None:
+        self.playback_info_timer.stop()
         marker = ">>" if direction > 0 else "<<"
         if self.paused_position_ms is not None:
             self.paused_position_ms = position_ms
@@ -1447,6 +1478,7 @@ class QtDisplayVideoAdapter:
         self.paused_context = None
         self.paused_view = None
         self.volume_notice_timer.stop()
+        self.playback_info_timer.stop()
         self.output.hide_volume()
         self.output.hide_pause_menu()
 
@@ -1576,6 +1608,15 @@ class DesktopApp:
         self.seek_repeat_timer = QTimer()
         self.seek_repeat_timer.setInterval(180)
         self.seek_repeat_timer.timeout.connect(self._scrub_once)
+
+        self.vertical_navigation_action: InputAction | None = None
+        self.vertical_navigation_hold_timer = QTimer()
+        self.vertical_navigation_hold_timer.setSingleShot(True)
+        self.vertical_navigation_hold_timer.setInterval(400)
+        self.vertical_navigation_hold_timer.timeout.connect(self._start_vertical_navigation_repeat)
+        self.vertical_navigation_repeat_timer = QTimer()
+        self.vertical_navigation_repeat_timer.setInterval(115)
+        self.vertical_navigation_repeat_timer.timeout.connect(self._repeat_vertical_navigation)
 
         self.rfid_reader: RC522TapeReader | None = None
         self.present_rfid_uid: str | None = None
@@ -1843,9 +1884,9 @@ class DesktopApp:
                 self.primary_hold_timer.start()
             self._dispatch_input(InputAction.PRIMARY)
         elif key == Qt.Key.Key_Up:
-            self._dispatch_input(InputAction.UP)
+            self._handle_vertical_navigation_press(InputAction.UP)
         elif key == Qt.Key.Key_Down:
-            self._dispatch_input(InputAction.DOWN)
+            self._handle_vertical_navigation_press(InputAction.DOWN)
         elif key == Qt.Key.Key_Left:
             self._handle_seek_press(-1, InputAction.LEFT)
         elif key == Qt.Key.Key_Right:
@@ -1862,6 +1903,10 @@ class DesktopApp:
 
         if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             self.primary_hold_timer.stop()
+        elif event.key() == Qt.Key.Key_Up:
+            self._handle_vertical_navigation_release(InputAction.UP)
+        elif event.key() == Qt.Key.Key_Down:
+            self._handle_vertical_navigation_release(InputAction.DOWN)
         elif event.key() == Qt.Key.Key_Left:
             self._handle_seek_release(-1, InputAction.LEFT)
         elif event.key() == Qt.Key.Key_Right:
@@ -1903,6 +1948,43 @@ class DesktopApp:
     def _scrub_once(self) -> None:
         if self.seek_direction is not None and self.controller.can_scrub():
             self.controller.scrub(self.seek_direction)
+
+    def _handle_vertical_navigation_press(self, action: InputAction) -> None:
+        self._dispatch_input(action)
+        if self._can_repeat_vertical_navigation():
+            self.vertical_navigation_action = action
+            self.vertical_navigation_hold_timer.start()
+
+    def _handle_vertical_navigation_release(self, action: InputAction) -> None:
+        if self.vertical_navigation_action != action:
+            return
+        self._stop_vertical_navigation_repeat()
+
+    def _start_vertical_navigation_repeat(self) -> None:
+        if not self._can_repeat_vertical_navigation():
+            self._stop_vertical_navigation_repeat()
+            return
+        self._repeat_vertical_navigation()
+        self.vertical_navigation_repeat_timer.start()
+
+    def _repeat_vertical_navigation(self) -> None:
+        action = self.vertical_navigation_action
+        if action is None or not self._can_repeat_vertical_navigation():
+            self._stop_vertical_navigation_repeat()
+            return
+        self._dispatch_input(action)
+
+    def _stop_vertical_navigation_repeat(self) -> None:
+        self.vertical_navigation_action = None
+        self.vertical_navigation_hold_timer.stop()
+        self.vertical_navigation_repeat_timer.stop()
+
+    def _can_repeat_vertical_navigation(self) -> bool:
+        return (
+            not self.hdmi_restart_prompt
+            and self.controller.state == ApplianceState.MENU
+            and self.controller.home_focused_column == HOME_LEFT_COLUMN
+        )
 
     def _start_rfid_reader(self) -> None:
         if not rc522_available():
@@ -1967,6 +2049,12 @@ class DesktopApp:
                 self._handle_seek_press(1, InputAction.RIGHT)
             else:
                 self._handle_seek_release(1, InputAction.RIGHT)
+            return
+        if action in {InputAction.UP, InputAction.DOWN}:
+            if event.pressed:
+                self._handle_vertical_navigation_press(action)
+            else:
+                self._handle_vertical_navigation_release(action)
             return
         if event.pressed:
             self._dispatch_input(action)

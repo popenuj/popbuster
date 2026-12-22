@@ -91,6 +91,11 @@ Appliance settings are saved next to the resume file in `config.json`.
 
 ### New Pi Setup Checklist
 
+For a complete gift-unit card provision, follow
+[SD card provisioning](docs/sd-card-provisioning.md). The checklist below is
+older development-oriented reference material and does not cover the complete
+shipping flow.
+
 Use this path for each fresh Popbuster unit. It assumes a Raspberry Pi 5, Raspberry Pi OS with desktop, the Waveshare 4.3-inch 800x480 DSI display connected to `CAM/DISP 0`, and SSH access from the Mac.
 
 1. Flash the microSD card with Raspberry Pi Imager.

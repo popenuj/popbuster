@@ -78,7 +78,72 @@ Then reboot:
 sudo reboot
 ```
 
-## 4. Deploy And Install PopBuster
+## 4. Wire The Pi Header
+
+The following table is the current hardware source of truth. The visual
+reference below is useful for orienting the 40-pin header; its button table is
+not used because it predates the Menu move to GPIO26.
+
+![PopBuster Pi peripheral and header reference](hardware/popbuster-pi-wiring-reference.png)
+
+### Front Buttons
+
+Each button connects its signal leg to the listed GPIO and its other leg to the
+shared button ground bus. The software enables the Pi's internal pull-ups; do
+not connect the button signals to 3.3V or 5V.
+
+| Button | BCM GPIO | Physical pin |
+| --- | --- | --- |
+| Up | GPIO5 | 29 |
+| Down | GPIO6 | 31 |
+| Left | GPIO12 | 32 |
+| Right | GPIO13 | 33 |
+| Select | GPIO16 | 36 |
+| Menu | GPIO26 | 37 |
+
+Do not use GPIO20 / physical pin 38 for Menu. It is I2S data-in for the
+MAX98357A audio path.
+
+### IR Receiver
+
+| Module pin | Pi connection |
+| --- | --- |
+| `S` / `SIG` | GPIO17, physical pin 11 |
+| `+` / `VCC` | 3.3V, physical pin 1 |
+| `-` / `GND` | Ground, physical pin 6 |
+
+### RC522 RFID Reader
+
+| Module pin | Pi connection |
+| --- | --- |
+| `SDA` / `SS` | GPIO8, physical pin 24 |
+| `SCK` | GPIO11, physical pin 23 |
+| `MOSI` | GPIO10, physical pin 19 |
+| `MISO` | GPIO9, physical pin 21 |
+| `RST` | GPIO25, physical pin 22 |
+| `3.3V` | 3.3V, physical pin 17 |
+| `GND` | Ground, physical pin 9 |
+| `IRQ` | Leave unconnected |
+
+### MAX98357A Amplifier And Speaker
+
+| Module pin | Pi connection |
+| --- | --- |
+| `BCLK` | GPIO18, physical pin 12 |
+| `LRC` | GPIO19, physical pin 35 |
+| `DIN` | GPIO21, physical pin 40 |
+| `VIN` | 5V, physical pin 2 |
+| `GND` | Ground, physical pin 14 |
+| `SD_MODE` | Leave unconnected |
+| `GAIN` | Leave unconnected |
+
+Connect the speaker's red wire to the amplifier `+` terminal and black wire to
+the `-` terminal. No GAIN resistor is used in the shipping configuration.
+
+Any physical Pi ground pin is electrically common, so the listed grounds are
+convenient assignments rather than exclusive ones.
+
+## 5. Deploy And Install PopBuster
 
 From the Mac:
 
@@ -107,10 +172,7 @@ scripts/install-pi-poweroff
 scripts/install-pi-kiosk
 ```
 
-The front-panel button GPIOs are 5, 6, 12, 13, 16, and 26. Menu is GPIO26 on
-physical pin 37. Do not use old GPIO20/pin 38; it belongs to I2S audio.
-
-## 5. Configure GitHub Updates
+## 6. Configure GitHub Updates
 
 ```bash
 cd ~/popbuster
@@ -132,7 +194,7 @@ This resets the Pi to the `release` branch and clears tracked changes from the
 local deployment. It preserves local videos, saved settings, and viewing
 progress.
 
-## 6. Verify The Unit
+## 7. Verify The Unit
 
 ```bash
 sudo reboot
@@ -162,7 +224,7 @@ git fetch origin
 git reset --hard origin/release
 ```
 
-## 7. Recipient Wi-Fi And Final Shipping Step
+## 8. Recipient Wi-Fi And Final Shipping Step
 
 Recipients choose **Settings > Wi-Fi setup** on the TV. Their phone joins the
 displayed `PopBuster Setup XXXX` network with its one-time password, then opens
